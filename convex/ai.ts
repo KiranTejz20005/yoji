@@ -63,7 +63,8 @@ export async function generate(ctx: ActionCtx, messages: ChatTurn[], options: Ge
   if (row) {
     const e = await openEndpoint(row);
     try {
-      return await models.generate(e, messages, options, tools);
+      const r = await models.generate(e, messages, options, tools);
+      return tools ? await models.recoverLeak(r, messages, tools, (m) => models.generate(e, m, options, tools)) : r;
     } catch (err) {
       if (!(err instanceof models.ToolsRefused) || !tools) throw err;
       return (await models.textTools((m) => models.generate(e, m, options), messages, tools))!;

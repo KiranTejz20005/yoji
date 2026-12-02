@@ -7,7 +7,7 @@ import type { Id } from './_generated/dataModel';
 import schema from './schema';
 import { canvasAgent } from './canvasAgent.fixture';
 import { sealedBefore } from './sealed.fixture';
-import { STALLED_TEXT } from './turns';
+import { STALLED_TEXT, UNFINISHED } from './turns';
 import { CANVAS, CANVAS_NAME } from '../src/shared/canvasAgent';
 import { TURN_LEASE_MS } from '../src/shared/turnLease';
 
@@ -181,7 +181,7 @@ describe('plain Chats: a reply cut off partway through a tag', () => {
     overlay.replies = ['</', '</', '</', '</', '</', '</', '</', '</'];
     const s = await send(t, 'plain', Q);
     await runAll(t);
-    expect(await row(t, s.messageId)).toMatchObject({ status: 'error', text: 'The model sent back an empty answer.' });
+    expect(await row(t, s.messageId)).toMatchObject({ status: 'error', text: UNFINISHED.plain });
   });
 });
 

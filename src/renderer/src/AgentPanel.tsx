@@ -11,7 +11,7 @@ import { choiceOf } from '../../shared/agentModels';
 import { defaultPick } from './AgentsBeta';
 import { useAgentModels } from './AgentModelPicker';
 import { agentApply, agentDeleteChat, agentDiscard, agentHandoffSend, agentSlackDelete, agentSlackSend, agentToolRun, groupChats, handoffChip, type AgentChat, agentUndo, answering, cardBrief, cardTitle, FOLD_LINES, groupLines, offerDraft, setAgentChat, toggleSkip, useAgentChat, useAgentChats, useAgentMessages, useAgentModel, useModelStatus, type AgentCard, type AgentConn, type AgentContext, type AgentMessage } from '../../shared/agentClient';
-import { choiceButtons, footerSources, replyRuns, replyTasks, tidyReply, type TaskMention } from '../../shared/agentReply';
+import { choiceButtons, footerSources, replyLeaked, replyRuns, replyTasks, tidyReply, type TaskMention } from '../../shared/agentReply';
 import { appliedSummary } from '../../shared/agentGuidance';
 import { answerKey, askKey, followKeys, messageKeys, pendingReply, retryOf, suggestions, ticking, workView, type StepIcon, type StepRow, type Suggestion, type SuggestionIcon } from '../../shared/agentView';
 import { followArrived, followRejoin, followScrolled, jumpLabel, nearBottom, startFollow } from '../../shared/chatScroll';
@@ -59,7 +59,7 @@ import { useT } from '../../shared/i18n/react';
 const stopIcon = <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="2" fill="currentColor" /></svg>;
 const downIcon = <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.8v6.4M2.4 5.6 5 8.2l2.6-2.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 const minIcon = <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 9.5h7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
-const alertIcon = <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.6" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M7 4.2v3.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /><circle cx="7" cy="9.8" r=".8" fill="currentColor" /></svg>;
+export const alertIcon = <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.6" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M7 4.2v3.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /><circle cx="7" cy="9.8" r=".8" fill="currentColor" /></svg>;
 const S = { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
 const readIcon = <svg {...S}><path d="M3 2.2h5.3L11 4.9v6.9H3z" /><path d="M5.2 7.2h3.6M5.2 9.4h2.4" /></svg>;
 const inboxIcon = <svg {...S}><path d="M2 8.2 3.6 3h6.8L12 8.2v3.3H2z" /><path d="M2 8.2h2.8l.8 1.4h2.8l.8-1.4H12" /></svg>;
@@ -492,7 +492,7 @@ export function Reply({ conn, m, onChoice, onRetry, onToggle, last }: { conn: Ag
   const tasks = replyTasks(m.sources ?? [], m.text, m.choices, useModel().tasks);
   const rest = footerSources(m.sources ?? []);
   const choices = choiceButtons(m.choices, tasks);
-  const failed = m.status === 'error';
+  const leaked = replyLeaked(m), failed = m.status === 'error' || leaked;
   return (
     <div className={`ya-msg ${fresh ? 'fresh' : ''}`} data-place={m._id} style={{ '--ya-rd': `${Math.min(900, 250 + m.text.length * 1.6)}ms` } as CSSProperties}>
       <Work m={m} onToggle={onToggle} />
@@ -500,11 +500,10 @@ export function Reply({ conn, m, onChoice, onRetry, onToggle, last }: { conn: Ag
       {failed ? (
         <div className="ya-error" role="alert">
           <span className="ic">{alertIcon}</span>
-          <span className="t">{m.text || t('agents.panel.failed')}</span>
+          <span className="t">{leaked ? t('agents.panel.unfinished') : m.text || t('agents.panel.failed')}</span>
           {onRetry ? <button type="button" className="ya-btn" onClick={onRetry}>{t('agents.panel.tryAgain')}</button> : null}
         </div>
       ) : m.status === 'done' && m.text ? <Answer m={m} tasks={tasks} /> : null}
-      {!failed && m.status === 'done' && m.text ? <CopyAnswer text={m.text} /> : null}
       {rest.length && !failed ? (
         <div className="ya-src">
           {rest.map((s) => <button key={s.id} type="button" className={s.kind} title={s.kind === 'url' ? s.id : undefined} onClick={() => openLine(s.kind, s.id)}>{s.label}</button>)}
@@ -557,24 +556,6 @@ function Applied({ applied }: { applied: AgentMessage['applied'] }): ReactElemen
         </ul>
       ) : null}
     </div>
-  );
-}
-
-/** Copies an answer's markdown as written. It shows while you hover the reply, under it, and says Copied for a moment. */
-function CopyAnswer({ text }: { text: string }): ReactElement {
-  const t = useT();
-  const [done, setDone] = useState(false);
-  useEffect(() => {
-    if (!done) return;
-    const timer = setTimeout(() => setDone(false), 1500);
-    return () => clearTimeout(timer);
-  }, [done]);
-  const copy = () => void navigator.clipboard.writeText(text).then(() => setDone(true), () => toast(t('agents.panel.copyFailed'), false, 'error'));
-  return (
-    <button type="button" className={`ya-copy ${done ? 'done' : ''}`} aria-label={done ? t('agents.panel.copied') : t('agents.panel.copyResponse')} title={t('agents.panel.copyResponse')} onClick={copy}>
-      {done ? I.check : I.copy}
-      {done ? <span>{t('agents.panel.copied')}</span> : null}
-    </button>
   );
 }
 
@@ -892,7 +873,7 @@ export function AgentPanel(): ReactElement {
               ) : conn ? (
                 <Fragment key={keys[i]}>
                   <Reply conn={conn} m={msg} last={i === all.length - 1 && !sends.length} onToggle={holdPlace} onChoice={(c) => send(c)} onRetry={(() => {
-                    const again = msg.status === 'error' && i === all.length - 1 ? retryOf(all, msg._id) : null;
+                    const again = (msg.status === 'error' || replyLeaked(msg)) && i === all.length - 1 ? retryOf(all, msg._id) : null;
                     return again ? () => send(again.text, again.context) : null;
                   })()} />
                   {!up && stopping(outbox, msg._id) ? <div className="ya-stopwait"><SendLine send={{ state: 'waiting' }} /></div> : null}

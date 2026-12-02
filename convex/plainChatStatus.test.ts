@@ -44,13 +44,21 @@ describe('plain chat status', () => {
     later(3_000);
     await t.mutation(internal.agent.finish, { messageId: reply, text: 'Tier 1 costs 1,000 honor.\n\nMore below.', status: 'done' });
     const done = await row(t, chat);
-    expect(done).toMatchObject({ working: false, repliedAt: NOW + 3_000, readAt: NOW - 5_000, line: 'Tier 1 costs 1,000 honor.' });
+    expect(done).toMatchObject({ working: false, repliedAt: NOW + 3_000, readAt: NOW - 5_000, line: 'Tier 1 costs 1,000 honor. More below.' });
     expect(plainChatState(done)).toEqual({ state: 'ready', unread: true });
     expect(await t.query(api.attention.counts, {})).toMatchObject({ chats: 1, agents: 1, badge: 1 });
     later(1_000);
     await t.mutation(api.plainChats.read, { chatId: chat });
     expect(plainChatState(await row(t, chat))).toEqual({ state: 'ready', unread: false });
     expect(await t.query(api.attention.counts, {})).toMatchObject({ chats: 0, agents: 0, badge: 0 });
+  });
+
+  it('shows a Markdown reply as one line of plain text in the list', async () => {
+    const t = convexTest(schema, modules);
+    const { chat, reply } = await turn(t, 'Node.js');
+    later(2_000);
+    await t.mutation(internal.agent.finish, { messageId: reply, text: '## Node.js\n\n**The latest stable release is Node.js v26.14.0**, released on *Nov 30*.\n\n- See [the notes](https://nodejs.org/en/blog)\n- Run `nvm install 26`\n\n```bash\nnode -v\n```\n\nIt is 2 * 3 times faster.', status: 'done' });
+    expect((await row(t, chat)).line).toBe('Node.js The latest stable release is Node.js v26.14.0, released on Nov 30. See the notes Run nvm install 26 It is 2 * 3 times faster.');
   });
 
   it('shows a reply that errored as failed until you open the chat', async () => {

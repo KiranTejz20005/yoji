@@ -93,18 +93,13 @@
 .ya-list{min-height:100%;display:flex;flex-direction:column;gap:20px}
 /* Everything said in the panel selects and copies (the app's body is user-select:none); its controls stay out of a selection. */
 .ya-list{user-select:text;-webkit-user-select:text}
-.ya-list :is(.ya-sum,.ya-btn,.ya-fold,.ya-acts,.ya-start,.ya-copy){user-select:none;-webkit-user-select:none}
+.ya-list :is(.ya-sum,.ya-btn,.ya-fold,.ya-acts,.ya-start){user-select:none;-webkit-user-select:none}
 .ya-you{align-self:flex-end;max-width:82%;padding:7px 12px 8px;border-radius:12px;background:var(--sec);font-size:13.5px;line-height:1.45;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
 .ya-you.fresh{animation:ya-in var(--dur-slow) var(--ease-standard) both}
 .ya-stopwait .send-line{justify-content:flex-start}
 .ya-youctx{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text-3);margin:1px 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ya-youctx svg{flex:none;width:12px;height:12px}
-.ya-msg{position:relative;display:flex;flex-direction:column;gap:10px;font-size:13.5px;line-height:1.55;color:color-mix(in oklab,var(--text) 90%,var(--bg))}
-/* An answer's copy button sits in the gap under the reply, so it costs no height, and shows while you hover the reply. */
-.ya-copy{position:absolute;top:calc(100% + 1px);left:-6px;display:flex;align-items:center;gap:5px;height:20px;padding:0 6px;border-radius:6px;font:500 11.5px var(--sans);color:var(--text-3);opacity:0;transition:opacity var(--dur-fast) var(--ease-enter)}
-.ya-copy svg{width:13px;height:13px}
-.ya-msg:hover .ya-copy,.ya-copy:focus-visible,.ya-copy.done{opacity:1}
-.ya-copy:hover{background:var(--sec);color:var(--text)}
+.ya-msg{display:flex;flex-direction:column;gap:10px;font-size:13.5px;line-height:1.55;color:color-mix(in oklab,var(--text) 90%,var(--bg))}
 .ya-msg.fresh .ya-card{animation:ya-in var(--dur-slow) var(--ease-standard) both}
 @keyframes ya-in{from{opacity:0;transform:translateY(6px)}}
 /* The work line: steps as compact rows while it works, then one line that opens them. */

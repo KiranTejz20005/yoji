@@ -146,6 +146,8 @@ export function usePlainChats(conn: AgentConn | null): PlainChat[] | undefined {
  */
 export const plainSend = (c: AgentConn, text: string, chatId: string | null, requestId: string, model?: ChatPick | null, reasoning?: ReasoningMode, files?: { storageId: string; name: string }[]) =>
   c.client.mutation(api.plainChats.send, { text, today: todayKey(), timezone: timezone(), requestId, ...(chatId ? { chatId } : {}), ...(model && !chatId ? { model: { provider: model.provider, model: model.model } } : {}), ...(reasoning ? { reasoning } : {}), ...(files?.length ? { files: files.map((f) => ({ storageId: f.storageId as Id<'_storage'>, name: f.name })) } : {}) });
+/** Try again on a plain chat's newest reply when it didn't finish: the same reply runs again (plainChats.retry). */
+export const plainRetry = (c: AgentConn, messageId: string) => c.client.mutation(api.plainChats.retry, { messageId, today: todayKey(), timezone: timezone() });
 /** Sets a started plain chat's effort from its composer. */
 export const plainReasoning = (c: AgentConn, chatId: string, reasoning: ReasoningMode) => c.client.mutation(api.plainChats.setReasoning, { chatId, reasoning });
 /**

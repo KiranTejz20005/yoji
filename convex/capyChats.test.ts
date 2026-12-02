@@ -76,6 +76,20 @@ describe('Capy chats (new agents panel)', () => {
     expect(await t.query(api.capyChats.list, {})).toMatchObject([{ status: 'idle', line: 'Here are three cuts.' }]);
   });
 
+  it('lists a chat whose newest message is Markdown, or a row saved before, as one line of plain text', async () => {
+    const t = await capyTest();
+    capy();
+    await t.action(api.capyChats.start, { requestId: 'yoji-11', text: 'hi' });
+    capy({ thread: { status: 'idle', lastActivityAt: at(9) }, items: [{ id: 'A', source: 'assistant', text: '## Cuts\n\n- **Three** cuts in [the reel](https://x.dev/r)\n- Use `2 * 3` frames', createdAt: at(9) }] });
+    await t.action(api.capyChats.refresh, {});
+    expect(await t.query(api.capyChats.list, {})).toMatchObject([{ line: 'Cuts Three cuts in the reel Use 2 * 3 frames' }]);
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query('capyChats').first())!;
+      await ctx.db.patch(row._id, { line: '**Done.** The _launch_ reel is up' });
+    });
+    expect(await t.query(api.capyChats.list, {})).toMatchObject([{ line: 'Done. The launch reel is up' }]);
+  });
+
   it('opens a chat in the Captain chat by reading it as a thread', async () => {
     const t = await capyTest();
     const calls = capy({ thread: { status: 'idle' }, items: [{ id: '01JCHAT00000000000000000000', source: 'assistant', text: 'Done.', createdAt: at(6) }] });

@@ -103,7 +103,7 @@ yoji reads these from the Convex deployment's environment (`npx convex env set`,
 
 **Private integration**
 
-The custom MCP agent described in [agents.md](agents.md), with its house model and built-in docs tools, comes from a private config this repository doesn't include, so an open-source deployment has none of them. Without it, yoji Agent (⌘J) and AI task drafts run on a model provider you connect in Settings → Models ([agents.md](agents.md#model-providers)).
+The custom MCP agent described in [agents.md](agents.md), with its house model and built-in docs tools, comes from a private config this repository doesn't include, so an open-source deployment has none of them. Without it, yoji Agent (⌘J) and AI task drafts run on a model provider you add in Settings → Chats ([agents.md](agents.md#model-providers)).
 
 ### YOJI_DEV_OPEN
 

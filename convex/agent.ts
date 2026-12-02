@@ -30,8 +30,9 @@ import { agentSources, openServer, type AgentSources } from './toolSources';
 import { capyAdapter, capyConn, capyConnected } from './adapters/capy';
 import { CANVAS } from '../src/shared/canvasAgent';
 import { makePick } from './models';
-import { withoutToolCalls } from '../src/shared/toolCallText';
-import { asRead, endStalled, stalled, startTurn } from './turns';
+import { toolCallsOnly, withoutToolCalls } from '../src/shared/toolCallText';
+import { WEB_NAMES } from '../src/shared/webSearch';
+import { asRead, endStalled, stalled, startTurn, UNFINISHED } from './turns';
 import { nudgePush } from './push';
 
 /** A model the composer picked: a connected provider's id, or the house model's, and the model on it. */
@@ -515,17 +516,19 @@ export const commit = internalMutation({
 
 /**
  * Ends a reply, yoji Agent's or a plain chat's, on every route. Tool-call markup a model wrote as text never lands in it
- * (shared/toolCallText.ts); a reply that was only markup says it got no answer instead.
+ * (shared/toolCallText.ts, with a plain chat's web tool tags); a reply that was only or mostly markup ends as an error
+ * that says it couldn't finish, which the apps draw with Try again.
  */
 export const finish = internalMutation({
   args: { messageId: v.id('agentMessages'), text: v.string(), status: v.union(v.literal('done'), v.literal('error')), choices: v.optional(v.array(v.string())), sources: v.optional(v.array(sourceLink)), applied: v.optional(agentApplied) },
   handler: async (ctx, { messageId, ...rest }) => {
     const m = await ctx.db.get(messageId);
     if (!m || m.status !== 'working') return null;
-    const text = withoutToolCalls(rest.text), empty = !text && !!rest.text.trim();
-    await ctx.db.patch(messageId, { ...rest, ...(empty ? { text: 'I didn’t get an answer back. Try again?', status: 'error' as const } : { text }), doneAt: Date.now() });
+    const plain = !!(await ctx.db.get(m.chatId))?.plain, tags = plain ? WEB_NAMES : [];
+    const text = toolCallsOnly(rest.text, tags) ? '' : withoutToolCalls(rest.text, tags), empty = !text && !!rest.text.trim();
+    await ctx.db.patch(messageId, { ...rest, ...(empty ? { text: plain ? UNFINISHED.plain : UNFINISHED.agent, status: 'error' as const } : { text }), doneAt: Date.now() });
     await ctx.db.patch(m.chatId, { updatedAt: Date.now() });
-    if ((await ctx.db.get(m.chatId))?.plain) await nudgePush(ctx);
+    if (plain) await nudgePush(ctx);
     return null;
   },
 });
@@ -725,7 +728,7 @@ export const run = internalAction({
     const docs: DocRef[] = [], read: string[] = [], loaded = new Set<string>();
     const end = (said: string, done: 'done' | 'error', extra: { choices?: string[]; sources?: string[] } = {}) => {
       const kept = withoutFormatTalk(said), lost = !kept && !!said.trim();
-      const text = lost ? 'I didn’t get an answer back. Try again?' : kept, status = lost ? 'error' : done;
+      const text = lost ? UNFINISHED.agent : kept, status = lost ? 'error' : done;
       const sources = sourceLinks(world, [...namedRefs(text, extra.choices), ...(extra.sources ?? [])], docs, read);
       const applied: Applied = { instructions: appliedInstructions(t.guidance), skills: [...loaded] };
       return ctx.runMutation(internal.agent.finish, { messageId, text, status, ...(extra.choices?.length ? { choices: extra.choices } : {}), ...(sources.length ? { sources } : {}), ...(applied.instructions.length || applied.skills.length ? { applied } : {}) });
@@ -759,7 +762,7 @@ export const run = internalAction({
         if (!r) return void (await end('yoji Agent needs a model. Connect one in Settings › Chats, then ask again.', 'error'));
         const text = r.text ?? '', step = parseStep(text, (name) => !!specOf(name));
         if (!step) {
-          if (retried || !text.trim()) return void (await end(text.trim() || 'I didn’t get an answer back. Try again?', text.trim() ? 'done' : 'error'));
+          if (retried || !text.trim()) return void (await end(text.trim() || UNFINISHED.agent, text.trim() ? 'done' : 'error'));
           retried = true;
           continue;
         }

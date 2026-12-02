@@ -11,6 +11,7 @@ export default {
   'chats.send': '送信',
   'chats.thinking': '考え中…',
   'chats.thinkingLabel': '考え中',
+  'chats.unfinished': 'このチャットは回答を完了できませんでした。',
   'chats.defaultModel': 'デフォルトのチャットモデル',
   'chats.files.limits': 'PNG・JPEG・GIF・WebP 画像は 5 MB まで、PDF は 8 MB まで、1 メッセージにつき {count} 件',
   'chats.files.limitsImages': 'PNG・JPEG・GIF・WebP 画像は 5 MB まで、1 メッセージにつき {count} 件',

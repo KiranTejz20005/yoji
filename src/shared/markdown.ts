@@ -76,15 +76,8 @@ export function quoteRuns(src: string): { quote: boolean; text: string }[] {
 
 const BULLET = /^\s*[-*•◦▪]\s+(.*)$/, NUMBER = /^\s*\d+[.)]\s+(.*)$/, HEADING = /^#{1,6}\s+(.*)$/, BOLD_LINE = /^\*\*([^*]+)\*\*:?$/;
 
-/** A one-line preview as plain text: emoji codes become emoji and every marker, bold included, is dropped, so only the row's own read style sets its weight. */
-export function previewText(src: string): string {
-  const line = emojify(src)
-    .replace(MARKS, '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return inline(line).map((p) => p.text).join('');
-}
+/** A one-line preview with emoji codes turned into emoji (Slack text in the Inbox), otherwise exactly plainText. */
+export const previewText = (src: string): string => plainText(emojify(src));
 
 /** Slack's link markup: <https://x|label>, <mailto:a@b|a@b> or a bare <https://x>. */
 const SLACK_LINK = /<((?:https?|mailto):[^|>\s]+)(?:\|([^>\n]+))?>/g;
@@ -92,21 +85,28 @@ const SLACK_LINK = /<((?:https?|mailto):[^|>\s]+)(?:\|([^>\n]+))?>/g;
 /** Slack's <url|label> links as their label and a bare <url> as the address, for previews, notifications and copied text. */
 export const slackLinkLabels = (text: string): string => text.replace(SLACK_LINK, (_, url: string, label?: string) => label ?? url.replace(/^mailto:/, ''));
 
-/** One line of plain text for a preview: markers, links and code ticks stripped. */
+const FENCE = /```[^\n]*\n?([\s\S]*?)(?:```|$)/g, HR = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
+const LEAD = /^\s*(?:#{1,6}\s+|(?:[-*+•◦▪]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/;
+
+/**
+ * The one plain-text line every preview shows (a chat or agent row, the Inbox, a notification), Markdown read the way the
+ * reply itself draws it (inline above): bold, italics, inline code, links and images become their text; headings, list
+ * markers, quotes, rules and table pipes go; code blocks go unless they're all there is; whitespace collapses to one
+ * line. Asterisks a reply shows as text, like 2 * 3 or 2**10, and anything inside `code` stay as they are.
+ */
 export function plainText(src: string): string {
-  return slackLinkLabels(src)
-    .replace(/\`\`\`[\s\S]*?\`\`\`/g, ' ')
-    .replace(MARKS, '')
-    .split('\n')
-    .filter((l) => !RULE.test(l))
-    .map((l) => l.replace(/^\s*(#{1,6}|[-*•]|\d+[.)])\s+/, '').replace(/^\s*\|\s*|\s*\|\s*$/g, '').replace(/\s*\|\s*/g, ' · '))
-    .join(' ')
-    .replace(/!\[([^\]]*)\]\([^)\s]+\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/(\*\*|__|\`)/g, '')
-    .replace(/(^|\s)\*([^*\s][^*]*)\*(?=\s|$|[.,;:!?])/g, '$1$2')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const flat = (text: string) =>
+    text
+      .replace(MARKS, '')
+      .split('\n')
+      .filter((l) => !RULE.test(l) && !HR.test(l))
+      .map((l) => l.replace(LEAD, '').replace(/^\s*\|\s*|\s*\|\s*$/g, '').replace(/\s*\|\s*/g, ' · '))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const text = slackLinkLabels(src).replace(/\r\n?/g, '\n');
+  const line = flat(text.replace(FENCE, '\n')) || flat(text.replace(FENCE, '\n$1\n'));
+  return inline(line).map((p) => p.text).join('').replace(/\s+/g, ' ').trim();
 }
 
 /**

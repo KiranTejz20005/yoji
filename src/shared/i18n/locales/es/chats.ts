@@ -11,6 +11,7 @@ export default {
   'chats.send': 'Enviar',
   'chats.thinking': 'Pensando…',
   'chats.thinkingLabel': 'Pensando',
+  'chats.unfinished': 'Este chat no pudo terminar su respuesta.',
   'chats.defaultModel': 'Modelo de chat predeterminado',
   'chats.files.limits': 'Imágenes PNG, JPEG, GIF o WebP de hasta 5 MB y PDF de hasta 8 MB, {count} por mensaje',
   'chats.files.limitsImages': 'Imágenes PNG, JPEG, GIF o WebP de hasta 5 MB, {count} por mensaje',

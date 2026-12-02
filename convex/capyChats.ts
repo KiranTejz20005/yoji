@@ -7,6 +7,7 @@
 import { ConvexError, v } from 'convex/values';
 import { agentBrief, stillArchived, type CapyChat } from '../src/shared/agentsPanel';
 import type { ModelChoice } from '../src/shared/capyModels';
+import { plainText } from '../src/shared/markdown';
 import { internal } from './_generated/api';
 import { internalMutation, internalQuery, type ActionCtx } from './_generated/server';
 import { capyRequest, transcript, type CapyConn } from './adapters/capy';
@@ -24,7 +25,8 @@ export const REFRESH_CHATS = 25;
 /** How many transcript events a refresh reads back for a chat that moved on, to find its newest message. */
 const LINE_ROWS = 12;
 
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 200);
+/** A message as a row keeps it, line breaks and Markdown included, so list can make it one plain line (plainText). */
+const lineOf = (text: string): string => text.trim().slice(0, 400);
 
 /**
  * The Capy project new chats and agents go in: the one you picked in Settings, else Capy's first. A new Capy account has
@@ -53,7 +55,10 @@ export const list = userQuery({
   handler: async (ctx): Promise<CapyChat[]> =>
     (await ctx.db.query('capyChats').collect())
       .filter((c) => !c.captainId && !c.archived)
-      .map(({ _id, _creationTime, captainId: _c, archived: _a, lineAt: _l, archivedAt, ...c }) => ({ ...c, ...(stillArchived({ archivedAt, lastActivityAt: c.lastActivityAt }) ? { archived: true } : {}) }))
+      .map(({ _id, _creationTime, captainId: _c, archived: _a, lineAt: _l, archivedAt, line, ...c }) => {
+        const plain = line && plainText(line).slice(0, 200);
+        return { ...c, ...(plain ? { line: plain } : {}), ...(stillArchived({ archivedAt, lastActivityAt: c.lastActivityAt }) ? { archived: true } : {}) };
+      })
       .sort((a, b) => b.lastActivityAt - a.lastActivityAt),
 });
 
@@ -78,7 +83,7 @@ export const start = capyAction({
     if (!REQUEST_ID.test(requestId)) throw new ConvexError('That chat lost its request id; try again');
     const projectId = await projectOf(ctx, conn);
     const t = await capyRequest<RawThread>(conn, '/threads', { method: 'POST', body: JSON.stringify({ requestId, projectId, message, ...modelBody(model) }) });
-    await ctx.runMutation(internal.capyChats.save, { rows: [{ ...rowOf(t), title: t.title?.trim() || oneLine(message).slice(0, 60), line: oneLine(message) }] });
+    await ctx.runMutation(internal.capyChats.save, { rows: [{ ...rowOf(t), title: t.title?.trim() || message.replace(/\s+/g, ' ').trim().slice(0, 60), line: lineOf(message) }] });
     return { id: t.id };
   },
 });
@@ -128,7 +133,7 @@ export const refresh = capyAction({
       if (row.lastActivityAt <= c.lineAt) return row;
       const page = await transcript(conn, c.id, undefined, LINE_ROWS).catch(() => null);
       const said = page?.items.filter((m) => (m.source === 'assistant' || m.source === 'user') && m.text?.trim()).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
-      return said ? { ...row, line: oneLine(said.text!) } : row;
+      return said ? { ...row, line: lineOf(said.text!) } : row;
     }));
     const found = rows.filter((r) => r !== null);
     if (found.length) await ctx.runMutation(internal.capyChats.save, { rows: found });

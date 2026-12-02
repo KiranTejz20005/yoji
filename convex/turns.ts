@@ -17,6 +17,13 @@ import { TURN_LEASE_MS, turnStalled } from '../src/shared/turnLease';
 export const STALLED_TEXT = 'This reply stopped before it finished. Ask again?';
 
 /**
+ * What a reply with no answer says, such as one that was only tool calls the model wrote as text, even after one more
+ * go: yoji Agent's and a plain chat's. The apps draw it with Try again (src/shared/i18n agents.panel.unfinished and
+ * chats.unfinished say the same for a reply saved before the server caught it).
+ */
+export const UNFINISHED = { agent: 'yoji Agent couldn’t finish this.', plain: 'This chat couldn’t finish its answer.' };
+
+/**
  * Whether a working reply has stalled: its run is no longer pending or running, yet the reply never finished. A reply
  * with no run on record (one sent before runs were kept, or whose job row is gone) has stalled once it is past its lease.
  */

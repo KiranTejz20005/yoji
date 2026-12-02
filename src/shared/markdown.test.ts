@@ -11,6 +11,47 @@ describe('previewText', () => {
   });
 });
 
+describe('plainText', () => {
+  it('drops bold, italics, inline code ticks, links and images, keeping their text', () => {
+    expect(plainText('**The latest stable release is Node.js v26.14.0**, released on Nov 30.')).toBe('The latest stable release is Node.js v26.14.0, released on Nov 30.');
+    expect(plainText('An *italic*, a _second_, __bold__ and `code`')).toBe('An italic, a second, bold and code');
+    expect(plainText('See [the docs](https://nodejs.org/en/download) and ![Release chart](https://x.dev/c.png).')).toBe('See the docs and Release chart.');
+    expect(plainText('Read <https://firecrawl.dev/blog|the post> now')).toBe('Read the post now');
+  });
+
+  it('drops headings, list and task markers, quotes, rules and table pipes', () => {
+    expect(plainText('## Node.js 26\n\nThe **current** release.')).toBe('Node.js 26 The current release.');
+    expect(plainText('- one\n  - two\n1. three\n2) four\n* five\n+ six\n- [x] seven\n• eight')).toBe('one two three four five six seven eight');
+    expect(plainText('> **Quoted** line\n> > nested\n\nAfter')).toBe('Quoted line nested After');
+    expect(plainText('Intro\n\n---\n\n***\n\n- - -\nMore')).toBe('Intro More');
+    expect(plainText('| Version | Date |\n| --- | --- |\n| **26** | Nov |')).toBe('Version · Date 26 · Nov');
+  });
+
+  it('collapses every run of whitespace to one space on one line', () => {
+    expect(plainText('  Hello\r\n\r\n\tworld,\n   again  ')).toBe('Hello world, again');
+    expect(plainText('')).toBe('');
+    expect(plainText(' \n\n ')).toBe('');
+  });
+
+  it('keeps asterisks the reply shows as text: math, exponents and words joined by them', () => {
+    expect(plainText('2 * 3 * 4 = 24')).toBe('2 * 3 * 4 = 24');
+    expect(plainText('2**10 = 1024 and a*b*c')).toBe('2**10 = 1024 and a*b*c');
+    expect(plainText('Rated 4.5 * out of 5')).toBe('Rated 4.5 * out of 5');
+    expect(plainText('snake_case_name and __init__.py stay')).toBe('snake_case_name and init.py stay');
+  });
+
+  it('keeps Markdown inside inline code as written', () => {
+    expect(plainText('Use `a **b** c` or `x * y`, then **run** it')).toBe('Use a **b** c or x * y, then run it');
+    expect(plainText('Escape it as `[link](url)`')).toBe('Escape it as [link](url)');
+  });
+
+  it('drops code blocks, or shows their code when that is all the reply has', () => {
+    expect(plainText('Run this:\n\n```bash\nnpm i -g **node**\n```\n\nThen restart.')).toBe('Run this: Then restart.');
+    expect(plainText('```bash\nnvm install 26\nnvm use 26\n```')).toBe('nvm install 26 nvm use 26');
+    expect(plainText('Start:\n```js\nconst a = 1;')).toBe('Start:');
+  });
+});
+
 describe('agent markdown', () => {
   it('reads headings, bold-line headings, lists and paragraphs', () => {
     const b = parseMarkdown('I stopped.\n\n**What happened**\n- I created `asset-1`\n- fetch failed twice\n\n## Next\n1. **Quickest:** do it\n2. Or wait');

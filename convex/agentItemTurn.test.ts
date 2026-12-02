@@ -4,6 +4,7 @@ import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from './_generated/api';
 import schema from './schema';
+import { UNFINISHED } from './turns';
 import { sealedBefore } from './sealed.fixture';
 
 // yoji Agent on a Slack Inbox item, the way the user hit it: they pasted a newer message from the same person and asked
@@ -123,7 +124,7 @@ describe('yoji Agent on a Slack Inbox item', () => {
     expect(first.reply).toMatchObject({ status: 'done', text: 'Theo wants a later start.' });
     replies.push('you’re right, my previous reply wasn’t valid JSON.', 'you’re right, my previous reply wasn’t valid JSON.');
     const lost = await ask(t, item, 'and now?');
-    expect(lost.reply).toMatchObject({ status: 'error', text: 'I didn’t get an answer back. Try again?' });
+    expect(lost.reply).toMatchObject({ status: 'error', text: UNFINISHED.agent });
     await t.run((ctx) => ctx.db.patch(first.reply._id as never, { text: 'Mara, you’re right, that last answer wasn’t a single JSON object. The content stands: the timing message isn’t in this Slack thread.' }));
     vi.useFakeTimers();
     await t.mutation(api.agent.send, { chatId: first.reply.chatId, text: 'what does he want', today: '2026-12-01', timezone: 'America/New_York' });

@@ -14,14 +14,15 @@ import { nudgePush } from './push';
 import type { Doc } from './_generated/dataModel';
 import { generate, type ChatTurn } from './ai';
 import { webTools } from './webSearch';
-import { chatReply, webOffPrompt, webOnPrompt } from '../src/shared/webSearch';
-import { endStalled, stalled, startTurn } from './turns';
+import { chatLeaked, chatReply, webOffPrompt, webOnPrompt } from '../src/shared/webSearch';
+import { endStalled, stalled, startTurn, UNFINISHED } from './turns';
 import { reasoningMode } from './integrationsSchema';
 import { userMutation, userQuery } from './lib';
 import { chatRuns, defaultReasoning, makePick, type AgentPick } from './models';
 import type { TurnFile } from './providers/models';
 import { CHAT_FILES_MAX, chatFileRefusal, chatTakes } from '../src/shared/chatFiles';
 import { mediaTypeOf, UPLOAD_MAX } from '../src/shared/uploads';
+import { plainText } from '../src/shared/markdown';
 
 /** How many earlier messages a reply sees. */
 const HISTORY = 40;
@@ -32,8 +33,8 @@ export const TITLE_MAX = 60;
 export const system = (today: string, timezone: string, web: string) =>
   `You are a helpful assistant. Today is ${today} (${timezone}). Answer in clear, short Markdown. This is a plain chat: you can't see or change anything in the person's apps, so if they ask about their own tasks, calendar or inbox, say that yoji Agent (⌘J) can help with those. ${web}`;
 
-/** The newest reply's first line, as the Agents rows and a notification show it. */
-const firstLine = (text: string) => (text.split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 160);
+/** The newest reply as the Agents rows and a notification show it: one line of plain text (src/shared/markdown.ts plainText). */
+const previewLine = (text: string) => plainText(text).slice(0, 160);
 
 /**
  * The 60 newest plain chats, each with `working` while its last reply is going, `stalled` when that reply's run ended
@@ -48,8 +49,9 @@ export async function plainRows(ctx: QueryCtx) {
     const dead = !!last && (await stalled(ctx, last)), working = last?.status === 'working' && !dead;
     const replied = last?.role === 'assistant' && !working && !dead ? last : undefined;
     const repliedAt = replied ? replied.doneAt ?? replied.createdAt : undefined;
-    const line = replied ? firstLine(replied.text) : '';
-    return { _id: c._id, title: c.title, updatedAt: c.updatedAt, working, ...(dead ? { stalled: true } : {}), ...(repliedAt ? { repliedAt } : {}), ...(replied?.status === 'error' ? { failed: true } : {}), ...(c.readAt ? { readAt: c.readAt } : {}), ...(line ? { line } : {}), ...(c.model ? { model: { provider: c.model.provider, model: c.model.model } } : {}), ...(c.reasoning ? { reasoning: c.reasoning } : {}), ...(c.archivedAt ? { archived: true } : {}) };
+    const failed = replied?.status === 'error' || (!!replied && chatLeaked(replied.text));
+    const line = replied ? previewLine(failed && replied.status !== 'error' ? UNFINISHED.plain : chatReply(replied.text)) : '';
+    return { _id: c._id, title: c.title, updatedAt: c.updatedAt, working, ...(dead ? { stalled: true } : {}), ...(repliedAt ? { repliedAt } : {}), ...(failed ? { failed: true } : {}), ...(c.readAt ? { readAt: c.readAt } : {}), ...(line ? { line } : {}), ...(c.model ? { model: { provider: c.model.provider, model: c.model.model } } : {}), ...(c.reasoning ? { reasoning: c.reasoning } : {}), ...(c.archivedAt ? { archived: true } : {}) };
   }));
 }
 
@@ -191,6 +193,27 @@ export const send = userMutation({
   },
 });
 
+/**
+ * Try again on a chat's newest reply when it has no answer: an error, a run that stalled, or a reply saved before the
+ * server caught tool calls the model wrote as text (chatLeaked). The same reply goes back to working and its turn runs
+ * again from the same messages, so nothing is sent twice. Anything else, or a reply that isn't the newest, is refused.
+ */
+export const retry = userMutation({
+  args: { messageId: v.string(), today: v.string(), timezone: v.string() },
+  handler: async (ctx, { messageId, today, timezone }) => {
+    const id = ctx.db.normalizeId('agentMessages', messageId), m = id ? await ctx.db.get(id) : null;
+    if (!m || !(await ctx.db.get(m.chatId))?.plain) throw new ConvexError('That chat was deleted');
+    const newest = await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', m.chatId)).order('desc').first();
+    const dead = m.status === 'working' && (await stalled(ctx, m));
+    if (newest?._id !== m._id || m.role !== 'assistant' || !(m.status === 'error' || dead || (m.status === 'done' && chatLeaked(m.text)))) throw new ConvexError('Only the newest reply, when it didn’t finish, can be tried again');
+    const now = Date.now();
+    await ctx.db.patch(m._id, { status: 'working', text: '', steps: [], cards: [], sources: undefined, choices: undefined, applied: undefined, stopped: undefined, stalled: undefined, untrusted: undefined, doneAt: undefined, createdAt: now, today, timezone });
+    await ctx.db.patch(m.chatId, { updatedAt: now, readAt: now });
+    await startTurn(ctx, m._id, internal.plainChats.run);
+    return null;
+  },
+});
+
 /** Sets a plain chat's effort from its composer; its next reply runs at it. */
 export const setReasoning = userMutation({
   args: { chatId: v.string(), reasoning: reasoningMode },
@@ -244,8 +267,8 @@ export const run = internalAction({
       const messages: ChatTurn[] = [{ role: 'system', content: system(t.today, t.timezone, 'kit' in web ? webOnPrompt(t.today) : webOffPrompt(web.off)) }, ...turns];
       const r = await generate(ctx, messages, t.reasoning ? { effort: t.reasoning } : {}, { chat: t.chatId }, 'kit' in web ? web.kit : undefined);
       if (!r) return void (await end('This chat needs a model. Connect one in Settings › Chats, then ask again.', 'error'));
-      const raw = r.text?.trim() ?? '', text = chatReply(raw);
-      await end(text || (raw ? 'I didn’t get an answer back. Try again?' : 'The model sent back an empty answer.'), text ? 'done' : 'error', text && 'kit' in web ? web.sources(text) : []);
+      const raw = r.text?.trim() ?? '', text = chatLeaked(raw) ? '' : chatReply(raw);
+      await end(text || (raw ? UNFINISHED.plain : 'The model sent back an empty answer.'), text ? 'done' : 'error', text && 'kit' in web ? web.sources(text) : []);
     } catch (e) {
       await end(e instanceof Error ? e.message : String(e), 'error');
     }

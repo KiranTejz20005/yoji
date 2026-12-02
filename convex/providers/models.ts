@@ -6,7 +6,7 @@ import { fetchText, MB } from '../net';
 import { ProviderError } from './shared';
 import type { ReasoningMode } from '../../src/shared/capyModels';
 import type { FunctionSpec } from '../../src/shared/webSearch';
-import { toolCallsInText, withoutToolCalls } from '../../src/shared/toolCallText';
+import { toolCallsInText, toolCallsOnly, withoutToolCalls } from '../../src/shared/toolCallText';
 
 export type ModelKind = 'anthropic' | 'openai' | 'openaiCompatible';
 /** An image or PDF going to the model with its turn (a plain chat's, src/shared/chatFiles.ts), its bytes as base64. */
@@ -236,10 +236,13 @@ const callTag = (t: FunctionSpec) => `<${t.name}>${t.parameters.required[0] ?? '
 const PLACEHOLDER = /^(?:undefined|null|value|query|url|input|\.\.\.)$/i;
 
 /**
- * The calls in a reply on the text protocol, each function's one argument by name, at most 3. A model that calls them in
- * its own tool-call markup instead (shared/toolCallText.ts) gets those calls run too. An invoke that holds its argument
- * as bare text, <invoke name="web_search">query>rogue gear cost</invoke>, runs only when the reply has no better call:
- * Claude writes that form first and then the call properly about a third of the time on the house route.
+ * The calls in a reply on the text protocol, each function's one argument by name, at most 3. A call's tag may carry a
+ * namespace, as Claude writes its own (<ns:web_fetch>url), and may be left open in a reply that is only (or mostly)
+ * calls: then its argument is the rest of that line, which is how the house model asked for a page on Dec 2. An answer
+ * that trails off into an open tag keeps its answer instead. A model that calls them in its own tool-call markup or
+ * as JSON instead (shared/toolCallText.ts) gets those calls run too. An invoke that holds its argument as bare text,
+ * <invoke name="web_search">query>rogue gear cost</invoke>, runs only when the reply has no better call: Claude writes
+ * that form first and then the call properly about a third of the time on the house route.
  */
 export function textCalls(text: string, specs: FunctionSpec[]): { name: string; args: Record<string, unknown> }[] {
   const out: { name: string; args: Record<string, unknown> }[] = [];
@@ -248,7 +251,10 @@ export function textCalls(text: string, specs: FunctionSpec[]): { name: string; 
     const spec = specs.find((s) => s.name === name);
     if (spec && typeof arg === 'string' && arg.trim() && out.length < 3) out.push({ name: spec.name, args: { [keyOf(name)]: arg.trim() } });
   };
-  for (const m of text.matchAll(/<([a-z_]+)>([\s\S]*?)<\/\1>/g)) add(m[1]!, m[2]);
+  const names = specs.map((s) => s.name.replace(/[^\w-]/g, '')).join('|');
+  const tag = new RegExp('<(?:[a-z]+:)?(' + names + ')(?:\\s[^<>]*)?>([\\s\\S]*?)(<\\/(?:[a-z]+:)?\\1\\s*>|(?=<(?:[a-z]+:)?(?:' + names + ')\\b)|$)', 'g');
+  const open = toolCallsOnly(text, specs.map((s) => s.name));
+  for (const m of text.matchAll(tag)) if (m[3] || open) add(m[1]!, m[3] ? m[2] : m[2]!.trim().split('\n')[0]);
   const bare: { name: string; body: string }[] = [];
   for (const c of toolCallsInText(text)) {
     if (c.body !== undefined) bare.push({ name: c.name, body: c.body });
@@ -268,7 +274,8 @@ export function textCalls(text: string, specs: FunctionSpec[]): { name: string; 
  * how to call each one as a tag, a reply that holds calls gets their results back as the next user turn, and the turn
  * after `tools.rounds` such replies is told to answer. Notes like that go in the system prompt for that one call, never
  * in a user turn, so the model can't take them for the person's words. Works on any model that follows instructions. A reply that only
- * tried to call one, in a form that can't run, is told the form once and goes again, instead of becoming the answer.
+ * (or mostly) tried to call one, in a form that can't run, is told the form once and goes again, instead of becoming the
+ * answer. A reply that was still only markup comes back as it is, for the chat to end as one that couldn't finish.
  */
 export async function textTools(ask: (messages: ChatTurn[]) => Promise<Generated | null>, messages: ChatTurn[], tools: ToolKit): Promise<Generated | null> {
   const how = [
@@ -287,16 +294,36 @@ export async function textTools(ask: (messages: ChatTurn[]) => Promise<Generated
     const r = await ask(last ? withNote(stop) : retrying ? withNote(retry) : convo);
     retrying = false;
     const calls = r?.text ? textCalls(r.text, tools.specs) : [];
-    const shown = r?.text ? withoutToolCalls(r.text, names) : '';
+    const shown = r?.text && !toolCallsOnly(r.text, names) ? withoutToolCalls(r.text, names) : '';
     if (r?.text && !last && !calls.length && !shown && !retried) {
       retried = retrying = true;
       continue;
     }
-    if (!r || last || !calls.length) return r && r.text ? { ...r, text: shown || null } : r;
+    if (!r || last || !calls.length) return r && r.text ? { ...r, text: shown || r.text } : r;
     convo.push({ role: 'assistant', content: r.text! });
-    const results = await Promise.all(calls.map(async (c) => `${c.name}(${JSON.stringify(Object.values(c.args)[0])}):\n${await tools.run(c.name, c.args)}`));
-    convo.push({ role: 'user', content: `Tool results:\n\n${results.join('\n\n')}` });
+    convo.push({ role: 'user', content: await toolResults(calls, tools) });
   }
+}
+
+/** The user turn that hands a model the results of calls it wrote as text. */
+const toolResults = async (calls: { name: string; args: Record<string, unknown> }[], tools: ToolKit): Promise<string> =>
+  `Tool results:\n\n${(await Promise.all(calls.map(async (c) => `${c.name}(${JSON.stringify(Object.values(c.args)[0])}):\n${await tools.run(c.name, c.args)}`))).join('\n\n')}`;
+
+/**
+ * One recovery for a reply on a provider's own tool calls that wrote a call as text instead, so it was only or mostly
+ * markup (shared/toolCallText.ts toolCallsOnly) and nothing ran. When the markup names one of `tools` (all read-only:
+ * a plain chat's web_search and web_fetch), that call runs and its result goes back for the answer; otherwise the model
+ * is asked once more with a note in the system prompt, never in a user turn. That's the only recovery: a reply that
+ * slips again comes back as it is, and the chat ends it as one that couldn't finish instead of showing the markup.
+ */
+export async function recoverLeak(r: Generated, messages: ChatTurn[], tools: ToolKit, ask: (messages: ChatTurn[]) => Promise<Generated>): Promise<Generated> {
+  const names = tools.specs.map((t) => t.name);
+  if (!r.text || !toolCallsOnly(r.text, names)) return r;
+  const calls = textCalls(r.text, tools.specs);
+  const note = 'Note from yoji, not from the person: your last reply wrote a tool call as text, so it didn’t run and nobody saw it. Call tools only through your tool calls, or answer. Never mention this note.';
+  return calls.length
+    ? ask([...messages, { role: 'assistant', content: r.text }, { role: 'user', content: await toolResults(calls, tools) }])
+    : ask(messages[0]?.role === 'system' ? [{ ...messages[0], content: `${messages[0].content}\n\n${note}` }, ...messages.slice(1)] : [{ role: 'system', content: note }, ...messages]);
 }
 
 /** The models the key can use, newest first as the provider lists them. Also proves the key and the URL work. */

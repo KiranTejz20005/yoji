@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fieldsInMarkup, toolCallsInText, withoutToolCalls } from './toolCallText';
+import { fieldsInMarkup, toolCallsInText, toolCallsOnly, withoutToolCalls } from './toolCallText';
+import { LEAKED_FETCH } from './toolCallText.fixture';
 
 // The reply yoji Agent saved on Nov 30 when Claude Sonnet 5.5 on the house route (text only) wrote its own tool-call
 // markup instead of a JSON step: four getTask calls, none of them run, shown as the answer.
@@ -96,5 +97,86 @@ describe('withoutToolCalls', () => {
     expect(withoutToolCalls(code)).toBe(code);
     const plain = 'Moved **YJ-4** to <b>Friday</b>.\n\n\n- one';
     expect(withoutToolCalls(plain)).toBe(plain);
+  });
+});
+
+const NS = 'ant' + 'ml:';
+
+describe('tool calls in a namespace, and JSON tool calls', () => {
+  const WEB = ['web_search', 'web_fetch'];
+
+  it('takes out the Dec 2 reply whole, with or without the web tool names, and calls it only markup', () => {
+    expect(withoutToolCalls(LEAKED_FETCH, WEB)).toBe('');
+    expect(withoutToolCalls(LEAKED_FETCH)).toBe('');
+    expect(toolCallsOnly(LEAKED_FETCH, WEB)).toBe(true);
+    expect(toolCallsOnly(LEAKED_FETCH)).toBe(true);
+  });
+
+  it('takes out any tag in Anthropic’s namespace, whole, left open or a stray closer, keeping the words around it', () => {
+    expect(withoutToolCalls('Checking.\n<' + NS + 'getTask>YJ-1</' + NS + 'getTask>\nDone.')).toBe('Checking.\n\nDone.');
+    expect(withoutToolCalls('Here it is.\n</' + NS + 'web_search>')).toBe('Here it is.');
+    expect(withoutToolCalls('Reading it.\n<' + NS + 'web_fetch url="https://a.example">')).toBe('Reading it.');
+    expect(withoutToolCalls('<' + NS + 'function_calls>\n<' + NS + 'invoke name="web_search">\n<' + NS + 'parameter name="query">av gear</' + NS + 'parameter>\n</' + NS + 'invoke>\n</' + NS + 'function_calls>')).toBe('');
+  });
+
+  it('takes out a named tool tag with any namespace or attributes when the caller names the tool', () => {
+    expect(withoutToolCalls('<fn:web_fetch>https://a.example</fn:web_fetch>\nAnswer.', WEB)).toBe('Answer.');
+    expect(withoutToolCalls('Answer.\n<web_search query="av">', WEB)).toBe('Answer.');
+    expect(withoutToolCalls('<web_fetch>https://a.example\n', WEB)).toBe('');
+  });
+
+  it('reads JSON tool calls in the shapes providers send, alone in their paragraph, and takes them out', () => {
+    const shapes = [
+      '{"name": "web_fetch", "arguments": {"url": "https://a.example"}}',
+      '{"name": "web_fetch", "parameters": {"url": "https://a.example"}}',
+      '{"type": "function", "function": {"name": "web_fetch", "arguments": "{\\"url\\": \\"https://a.example\\"}"}}',
+      '{"tool_calls": [{"id": "c1", "type": "function", "function": {"name": "web_fetch", "arguments": "{\\"url\\": \\"https://a.example\\"}"}}]}',
+      '{"type": "tool_use", "id": "tu1", "name": "web_fetch", "input": {"url": "https://a.example"}}',
+      '{"functionCall": {"name": "web_fetch", "args": {"url": "https://a.example"}}}',
+      '{"tool": "web_fetch", "args": {"url": "https://a.example"}}',
+      '[{"name": "web_fetch", "arguments": {"url": "https://a.example"}}]',
+    ];
+    for (const s of shapes) {
+      expect(toolCallsInText(s)).toEqual([{ name: 'web_fetch', args: { url: 'https://a.example' } }]);
+      expect(withoutToolCalls('Let me read that.\n\n' + s)).toBe('Let me read that.');
+      expect(toolCallsOnly(s)).toBe(true);
+    }
+    expect(toolCallsInText('[{"name": "web_search", "arguments": {"query": "av"}}, {"name": "web_fetch", "arguments": {"url": "https://a.example"}}]').map((c) => c.name)).toEqual(['web_search', 'web_fetch']);
+  });
+
+  it('calls a reply mostly markup when under a quarter of it is left, and not when the answer is the bulk', () => {
+    expect(toolCallsOnly('Let me look.\n' + LEAKED_FETCH)).toBe(true);
+    expect(toolCallsOnly('Horde buy Alterac Valley gear from the quartermasters in Alterac Mountains, at /way 62.6 59.1, and in Orgrimmar.\n</' + NS + 'web_fetch>')).toBe(false);
+    expect(toolCallsOnly('A plain answer.')).toBe(false);
+    expect(toolCallsOnly('')).toBe(false);
+  });
+});
+
+describe('false positives: real answers keep their code, HTML, XML and JSON', () => {
+  const WEB = ['web_search', 'web_fetch'];
+
+  it('keeps every kind of call inside a code block or inline code', () => {
+    const block = 'Claude calls tools like this:\n\n' + FENCE + 'xml\n<' + NS + 'web_fetch>https://a.example</' + NS + 'web_fetch>\n' + FENCE + '\n\nand JSON tools like this:\n\n' + FENCE + 'json\n{"name": "web_fetch", "arguments": {"url": "https://a.example"}}\n' + FENCE + '\n\nOr inline: \x60<web_search>q</web_search>\x60.';
+    expect(withoutToolCalls(block, WEB)).toBe(block);
+    expect(toolCallsInText(block)).toEqual([]);
+    expect(toolCallsOnly(block, WEB)).toBe(false);
+  });
+
+  it('keeps quoted HTML and XML in prose, other namespaces included', () => {
+    const html = 'Wrap it in <div class="card"><b>bold</b></div>, and in SVG write <svg:rect width="4"/>; XSLT uses <xsl:value-of select="name"/> and <xs:element name="id">.';
+    expect(withoutToolCalls(html, WEB)).toBe(html);
+    expect(toolCallsOnly(html, WEB)).toBe(false);
+  });
+
+  it('keeps JSON that is data, or a call inside a sentence', () => {
+    const data = 'Your profile:\n\n{"name": "Ada", "age": 36}\n\nand a list: [{"name": "a", "role": "admin"}]';
+    expect(withoutToolCalls(data)).toBe(data);
+    expect(toolCallsInText(data)).toEqual([]);
+    const sentence = 'Send {"name": "web_fetch", "arguments": {}} as the body.';
+    expect(withoutToolCalls(sentence)).toBe(sentence);
+  });
+
+  it('keeps a tag that only shares a tool’s name prefix', () => {
+    expect(withoutToolCalls('<web_fetcher>ok</web_fetcher>', WEB)).toBe('<web_fetcher>ok</web_fetcher>');
   });
 });

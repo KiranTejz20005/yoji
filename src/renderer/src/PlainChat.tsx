@@ -6,7 +6,7 @@
 // Images and PDFs attach with the paperclip, a paste, or a drop anywhere on the pane (focused or not, empty or not) when
 // the chat's model reads them (src/shared/chatFiles.ts); on a model that reads text only, each of those says so instead.
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { plainReasoning, plainSend, useAgentMessages, useAgentModel, usePlainChats, useWebSearch, type AgentMessage } from '../../shared/agentClient';
+import { plainReasoning, plainRetry, plainSend, useAgentMessages, useAgentModel, usePlainChats, useWebSearch, type AgentMessage } from '../../shared/agentClient';
 import { chatChoice, chatMaker, choiceOf, type AgentModelRef } from '../../shared/agentModels';
 import { resolveModel } from '../../shared/capyModels';
 import { chatAccept, chatFileRefusal, chatRunsOn, chatTakes } from '../../shared/chatFiles';
@@ -15,7 +15,7 @@ import type { IntegrationsSource } from '../../shared/integrations';
 import { mediaTypeOf, plainFiles, UPLOAD_LIMITS, UPLOAD_MAX, uploadsBlock } from '../../shared/uploads';
 import { useAgentModels } from './AgentModelPicker';
 import { openExternal, useCapyModels } from './integrationsData';
-import { Work } from './AgentPanel';
+import { alertIcon, Work } from './AgentPanel';
 import { ModelPicker } from './ModelPicker';
 import { ChatFace, ChatPicker, defaultPick } from './AgentsBeta';
 import { AgentPaneHead, ThinkingIcon } from './agentsUi';
@@ -33,7 +33,7 @@ import { toast } from './store';
 import { UploadChips, useUploads } from './uploads';
 import { plainKey } from '../../shared/agentsPanel';
 import { useT } from '../../shared/i18n/react';
-import { chatReply } from '../../shared/webSearch';
+import { chatLeaked, chatReply } from '../../shared/webSearch';
 
 /** The plain chat a row key in the Agents list names (agentsPanel plainKey). */
 export const plainOf = (key: string | null): string | null => (key?.startsWith('plain:') ? key.slice(6) : null);
@@ -132,8 +132,9 @@ export function PlainChatPane({ id, source, onStarted }: { id: string | null; so
     }
   };
   const title = chat?.title ?? t('chats.new');
-  const rows = useMemo(() => (messages ?? []).map((m) =>
-    m.role === 'user' ? (
+  const rows = useMemo(() => (messages ?? []).map((m, i, all) => {
+    const failed = m.status === 'error' || (m.status === 'done' && chatLeaked(m.text));
+    return m.role === 'user' ? (
       <div key={m._id} className="ag-you" data-place={m._id}>
         {m.text ? <div className="ag-bubble" dir="auto"><Folded text={m.text} render={withChannelChips} /></div> : null}
         {m.files?.length ? <PlainFiles files={m.files} onShow={setShown} /> : null}
@@ -144,16 +145,22 @@ export function PlainChatPane({ id, source, onStarted }: { id: string | null; so
       <div key={m._id} className="ag-msg" data-place={m._id}>
         <div className="ag-msg-b">
           {m.steps?.length ? <Work m={m} /> : null}
-          {m.status !== 'working' ? <Markdown className={`ag-text ${m.status === 'error' ? 'dim' : ''}`} text={chatReply(m.text)} /> : null}
-          {m.status === 'done' && m.sources?.length ? (
+          {failed ? (
+            <div className="ya-error" role="alert">
+              <span className="ic">{alertIcon}</span>
+              <span className="t">{m.status === 'error' ? m.text || t('agents.panel.failed') : t('chats.unfinished')}</span>
+              {i === all.length - 1 && conn ? <button type="button" className="ya-btn" onClick={() => void plainRetry(conn, m._id).catch((e: unknown) => toast(errorText(e), false, 'error'))}>{t('agents.panel.tryAgain')}</button> : null}
+            </div>
+          ) : m.status !== 'working' ? <Markdown className="ag-text" text={chatReply(m.text)} /> : null}
+          {m.status === 'done' && !failed && m.sources?.length ? (
             <div className="ya-src ag-web-src" aria-label={t('agents.panel.sources')}>
               {m.sources.filter((x) => x.kind === 'url').map((x) => <button key={x.id} type="button" className="url" title={x.id} onClick={() => openExternal(x.id)}>{x.label}</button>)}
             </div>
           ) : null}
         </div>
       </div>
-    ),
-  ), [messages, t]);
+    );
+  }), [messages, t, conn]);
   return (
     <DropPane className="ibx-pane ag-pane ag-plain" label={title}>
       <DropInto attach={conn ? attach : null} />

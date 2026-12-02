@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import schema from './schema';
+import { UNFINISHED } from './turns';
 import { canvasAgent } from './canvasAgent.fixture';
 import { sealedBefore } from './sealed.fixture';
 import { CANVAS, CANVAS_NAME } from '../src/shared/canvasAgent';
@@ -109,7 +110,7 @@ describe('yoji Agent: tool calls written as markup, per route', () => {
       script(route, BROKEN, BROKEN);
       const reply = await ask(t, 'when is the orbit launch?', model);
       expect(asked(route)).toHaveLength(2);
-      expect(reply).toMatchObject({ status: 'error', text: 'I didn’t get an answer back. Try again?' });
+      expect(reply).toMatchObject({ status: 'error', text: UNFINISHED.agent });
       expect(reply.text).not.toMatch(/<\/?(invoke|parameter)/);
     });
   }

@@ -49,10 +49,6 @@ describe('Ask yoji on Mac: copying from the panel', () => {
   it('every message selects (the app body is user-select:none), while its controls stay out of a selection', () => {
     expect(readFileSync(new URL('./styles.css', import.meta.url), 'utf8')).toMatch(/body\{[^}]*user-select:none/);
     expect(css).toContain('.ya-list{user-select:text;-webkit-user-select:text}');
-    expect(css).toContain('.ya-list :is(.ya-sum,.ya-btn,.ya-fold,.ya-acts,.ya-start,.ya-copy){user-select:none;-webkit-user-select:none}');
-  });
-
-  it('an answer’s copy button shows on hover and while it says Copied', () => {
-    expect(css).toContain('.ya-msg:hover .ya-copy,.ya-copy:focus-visible,.ya-copy.done{opacity:1}');
+    expect(css).toContain('.ya-list :is(.ya-sum,.ya-btn,.ya-fold,.ya-acts,.ya-start){user-select:none;-webkit-user-select:none}');
   });
 });

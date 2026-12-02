@@ -2,7 +2,7 @@
 // backed by Firecrawl (convex/webSearch.ts), the prompt that tells a model to look things up instead of refusing a
 // question newer than its training, how each call reads as a step in the chat, and which pages the answer cites.
 // Shared so the apps word the steps the way the server writes them.
-import { withoutToolCalls } from './toolCallText';
+import { toolCallsOnly, withoutToolCalls } from './toolCallText';
 
 /** A function the model can call, in the JSON Schema shape every provider's tool calling takes. */
 export interface FunctionSpec { name: string; description: string; parameters: { type: 'object'; properties: Record<string, { type: 'string'; description: string }>; required: string[] } }
@@ -29,8 +29,17 @@ export const WEB_TOOLS: FunctionSpec[] = [
  */
 export const WEB_LIMITS = { rounds: 5, calls: 10, results: 8, snippetChars: 400, pageChars: 12_000 };
 
+/** The web tools' names, which a plain chat's text protocol calls as tags (convex/providers/models.ts textTools). */
+export const WEB_NAMES = [WEB_SEARCH, WEB_FETCH];
+
 /** A plain chat's reply as it's saved and drawn: no tool-call markup and no web tool tags, whole or cut off partway. */
-export const chatReply = (text: string): string => withoutToolCalls(text, [WEB_SEARCH, WEB_FETCH]);
+export const chatReply = (text: string): string => withoutToolCalls(text, WEB_NAMES);
+
+/**
+ * Whether a plain chat's reply was only or mostly tool calls it wrote as text, so it has no answer. The server ends such
+ * a reply as one that couldn't finish; one saved before it did draws that way too, with Try again, never as markup.
+ */
+export const chatLeaked = (text: string): boolean => toolCallsOnly(text, WEB_NAMES);
 
 /** What the system prompt adds for a chat that can search the web. */
 export const webOnPrompt = (today: string): string =>

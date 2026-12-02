@@ -22,7 +22,7 @@ import { itemLabel } from '../../shared/agent';
 import { mergeDraft, takeDraft, useOfferedDraft } from '../../shared/agentClient';
 import { reactedWith } from '../../shared/inboxReactions';
 import { continueArgs, goneChat, newRequestId } from '../../shared/newChat';
-import { myTexts, previewReady, replyPlaceholder, replyThreadOf, sendCanvasFrom, sentCopies, useCanvasMedia, useCanvasPeaks, useConnectedFrom, type CanvasPreview, type CanvasSend, type Attachment } from '../../shared/integrations';
+import { myTexts, previewReady, sendCanvasFrom, sentCopies, useCanvasMedia, useCanvasPeaks, useConnectedFrom, type CanvasPreview, type CanvasSend, type Attachment } from '../../shared/integrations';
 import { outgoing, sendReply, takeReplyRestore, useReplies, useReplyRestore } from '../../shared/replies';
 import { canvasFiles, outboxFiles, outboxUploads, UPLOAD_ACCEPT, UPLOAD_LIMITS, uploadsBlock, type Upload } from '../../shared/uploads';
 import { dragsFiles, forgetFile, keepPreview, localFile, sentLocal, UploadChips, useDraftFiles, useUploads, type LocalFile } from './uploads';
@@ -1735,21 +1735,8 @@ export function Reply({ item, source, thread = null, mine, edit, sends, restore,
     const requestId = crypto.randomUUID();
     void sendReply({ key: requestId, itemId: item._id, drawn, body, before: sentCopies(shown, body) }, parts, async () => source.reply(item._id, body, mentioned, await Promise.all(parts.files.map((f) => upload(f.file))), requestId, attachments, quick), quick);
   };
-  const target = edit ? null : replyThreadOf(item, thread);
-  const placeholder = item.provider === CANVAS ? t('inbox.reply.messageTo', { name: CANVAS_NAME }) : item.provider === 'asana' ? t('inbox.reply.commentOnTask') : item.kind === 'dm' ? (item.context === 'Group message' ? t('inbox.reply.messageGroup') : t('inbox.reply.messageTo', { name: item.author })) : replyPlaceholder(target);
+  const placeholder = item.provider === CANVAS ? t('inbox.reply.messageTo', { name: CANVAS_NAME }) : item.provider === 'asana' ? t('inbox.reply.commentOnTask') : item.kind === 'dm' ? (item.context === 'Group message' ? t('inbox.reply.messageGroup') : t('inbox.reply.messageTo', { name: item.author })) : t('inbox.reply.inThread');
   return (
-    <>
-    {target ? (
-      <div className="ibx-target">
-        <span className="ibx-target-by">{target.root ? t('inbox.reply.threadBy', { author: target.root.author, time: relativeTime(Number(target.root.ts) * 1000, Date.now()) }) : t('inbox.reply.inThread')}</span>
-        {target.line ? <span className="ibx-target-line" dir="auto">{target.line}</span> : null}
-        {target.link ? (
-          <button type="button" className="ibx-target-open" title={t('inbox.reply.openThread')} onClick={() => openExternal(target.link!)}>
-            {t('inbox.openIn', { app: 'Slack' })}
-          </button>
-        ) : null}
-      </div>
-    ) : null}
     <div
       className={`ibx-reply ${edit ? 'ibx-edit' : ''}`}
       onDragOver={(e) => !edit && dragsFiles(e) && e.preventDefault()}
@@ -1895,7 +1882,6 @@ export function Reply({ item, source, thread = null, mine, edit, sends, restore,
         </>
       )}
     </div>
-    </>
   );
 }
 

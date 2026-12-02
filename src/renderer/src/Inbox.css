@@ -101,11 +101,6 @@
 
 .ibx-reply{position:relative;flex:none;display:flex;align-items:flex-end;gap:8px;max-width:680px;margin:0 40px 20px 28px;padding:8px 8px 8px 14px;border:1px solid var(--b1);border-radius:10px;background:var(--panel)}
 .ibx-reply:focus-within{border-color:var(--b2)}
-.ibx-target{flex:none;display:flex;align-items:baseline;gap:6px;max-width:680px;margin:0 40px 6px 30px;font-size:12px;line-height:16px;color:var(--text-2);min-width:0}
-.ibx-target-by{flex:none;font-weight:600}
-.ibx-target-line{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ibx-target-open{flex:none;margin-left:auto;padding:0;border:0;background:none;font:inherit;color:var(--acc-ink);cursor:pointer}
-.ibx-target-open:hover{text-decoration:underline}
 .ibx-reply:not(.ibx-edit,.cap-reply-beta){container:reply/inline-size;flex-wrap:wrap;justify-content:flex-end}
 @container reply (width < 280px){.ibx-reply>.ibx-reply-main{flex-basis:100%}.ibx-ta>textarea{max-height:48px}}
 .ibx-ta{position:relative;flex:1;min-width:0;display:flex}

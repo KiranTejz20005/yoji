@@ -9,7 +9,7 @@
 // named by its title, cut short, never a bare YJ-n: the id only says which task to the agent, not to you.
 
 import type { SourceLink } from './agent';
-import { withoutToolCalls } from './toolCallText';
+import { toolCallsOnly, withoutToolCalls } from './toolCallText';
 
 export const MAX_SUGGESTIONS = 3;
 
@@ -170,6 +170,12 @@ export function tidyReply(text: string, tasks: readonly TaskMention[]): string {
     )
     .join('\n');
 }
+
+/**
+ * Whether a finished yoji Agent reply was only or mostly tool calls the model wrote as text, so it has no answer: one
+ * saved before the server caught them. The apps draw it as a reply that couldn't finish, with Try again, never as markup.
+ */
+export const replyLeaked = (m: { status: string; text: string }): boolean => m.status === 'done' && toolCallsOnly(m.text);
 
 /** How long a task's name gets on a button before it is cut at a word. */
 export const BUTTON_NAME = 28;

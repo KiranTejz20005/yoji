@@ -1996,38 +1996,6 @@ export { inThread } from './inboxNotice';
 /** The Slack message ts an item is about (its id ends "<channel>:<ts>", or "<channel>:<ts>:reactions" for reactions to it). */
 export const slackTs = (item: Pick<InboxItem, 'externalId'>): string => item.externalId.replace(/:reactions$/, '').split(':').pop() ?? '';
 
-/**
- * The Slack thread a reply to this item goes to, picked the way the server's replyTarget picks it (the permalink's
- * thread_ts, else the item's own message): its ts, its first message once the open conversation holds it, a link that
- * opens that thread in Slack, and the first line to name it by. Null for DMs and for anything that isn't Slack.
- */
-export interface ReplyThreadTarget { ts: string; root?: ThreadMessage; line?: string; link?: string }
-export function replyThreadOf(item: Pick<InboxItem, 'provider' | 'kind' | 'externalId' | 'url'>, thread: readonly ThreadMessage[] | null): ReplyThreadTarget | null {
-  if (item.provider !== 'slack' || item.kind === 'dm') return null;
-  const [, , channel, ts] = item.externalId.split(':');
-  if (!channel || !ts) return null;
-  const parse = (u: string | undefined) => {
-    try {
-      return u ? new URL(u) : null;
-    } catch {
-      return null;
-    }
-  };
-  const url = parse(item.url);
-  const threadTs = url?.searchParams.get('thread_ts') || ts;
-  const root = thread?.find((m) => m.ts === threadTs);
-  const origin = url?.origin ?? parse(root?.url)?.origin;
-  const first = root?.text.split('\n').map((l) => l.trim()).find(Boolean);
-  const line = first ? clipLine(first, 90) : root?.files ? t('inbox.reply.rootFile') : undefined;
-  const link = origin ? `${origin}/archives/${channel}/p${threadTs.replace('.', '')}?thread_ts=${threadTs}&cid=${channel}` : undefined;
-  return { ts: threadTs, ...(root ? { root } : {}), ...(line ? { line } : {}), ...(link ? { link } : {}) };
-}
-
-/** The reply box's hint: the thread's first line when it's known, so the box says which thread a reply goes to. */
-export const replyPlaceholder = (target: ReplyThreadTarget | null): string => (target?.line ? t('inbox.reply.inThreadOf', { root: clipLine(target.line, 40) }) : t('inbox.reply.inThread'));
-
-const clipLine = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-
 /** A model's task draft; `aiDraft` is set when a Claude model wrote it. */
 export interface AiDraft { title: string; notes: string; due?: string; subtasks?: string[]; aiDraft?: 'claude' }
 

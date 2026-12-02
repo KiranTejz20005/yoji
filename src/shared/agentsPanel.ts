@@ -78,7 +78,7 @@ export const capyChatKey = (c: Pick<CapyChat, 'id'>): string => `capychat:${c.id
 /**
  * A plain model chat as convex/plainChats.ts lists it: `working` while its reply runs, `stalled` while a reply that
  * stopped showing life waits for recovery (src/shared/turnLease.ts), `repliedAt` once its reply ended and `failed`
- * when that ended in an error, `readAt` when you last opened or sent in it, `line` its newest reply's first line, and
+ * when that ended in an error, `readAt` when you last opened or sent in it, `line` its newest reply as one line of plain text, and
  * `archived` once you archived it (Archived lists it then).
  */
 export interface PlainPanelChat { _id: string; title: string; updatedAt: number; working: boolean; stalled?: boolean; repliedAt?: number; failed?: boolean; readAt?: number; line?: string; model?: { provider: string; model: string }; archived?: boolean }

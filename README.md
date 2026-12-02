@@ -17,6 +17,7 @@ A downloaded yoji needs no Node, git or terminal. It sets your Convex deployment
 1. Open yoji and click **Connect with Convex**. Convex opens in your browser: sign in, or sign up for free with Google, GitHub or email, and confirm the code yoji shows.
 2. If Convex asks, accept its terms in yoji. If you're in several Convex teams, pick one.
 3. yoji makes a project called yoji (or reuses the one an earlier try made), pushes its backend (the copy that ships inside the app), sets the deployment's secrets and the signing keys for yoji accounts, makes this computer the owner and signs you in.
+4. yoji asks for your name and email, then offers Google Calendar, Slack, Asana and launch at login. Both steps are optional, and Settings has every one of them later.
 
 Connecting keeps nothing on your computer. yoji runs the Convex CLI it carries with an empty home folder of its own, so it never reads or replaces your own `npx convex login`, and asks it for the sign-in's token instead of a saved login. It holds that token in memory only to make the project and a deploy key that expires in an hour, then forgets both. If yoji's project already has its owner (you set yoji up on another computer), yoji skips setup and asks you to sign in with a pairing code instead.
 
@@ -48,10 +49,11 @@ Building yoji yourself? You need an Apple Silicon Mac (or a Windows or Linux com
 - **Quick add.** Press C in the app or ⌃Space from any app. It reads dates, times, lengths, #tags, priorities and links as you type.
 - **Inbox.** Slack mentions and DMs, and Asana tasks and comments, in one list with Primary, Later and Archived tabs and an Unread only filter. Read whole threads, reply, react, attach files, snooze an item until later, archive it, and turn it into a task. Reading a Slack DM or an Asana item in yoji marks it read there too.
 - **Agents.** Chats with your Capy Captains: see who needs you, answer, send files, and approve their pull requests and decisions on [cards](docs/cards.md). **In flight** lists the work they track.
+- **Chats.** Plain chats with a model for quick questions, beside your Captains in Agents. They can search the web and read pages through Firecrawl on your own key ([docs/agents.md](docs/agents.md#web-search-in-chats)).
 - **Documents.** Create markdown or rich-text documents with images, tables, checklists and PDFs.
 - **Notifications** when a session starts, with Open and Snooze.
 
-yoji Agent (⌘J) and AI task drafts run on the model you connect in Settings → Models: Anthropic, OpenAI or any OpenAI-compatible server. Voice input runs on your own ElevenLabs key, added in Settings → Integrations, or on Gemini Flash with a `GEMINI_API_KEY` on the deployment ([docs/agents.md](docs/agents.md#voice-input)).
+yoji Agent (⌘J), Chats and AI task drafts run on the providers you add in Settings → Chats: Anthropic, OpenAI or any OpenAI-compatible server. Voice input runs on your own ElevenLabs key, added in Settings → Integrations, or on Gemini Flash with a `GEMINI_API_KEY` on the deployment ([docs/agents.md](docs/agents.md#voice-input)).
 
 ## Connections
 
@@ -62,7 +64,9 @@ yoji Agent (⌘J) and AI task drafts run on the model you connect in Settings �
 | Asana | Tasks and comments in the Inbox, with replies | An Asana OAuth app | [asana.md](docs/asana.md) |
 | Capy | Captains in Agents, cards, and In flight | A Capy API key. A non-production Capy can be set under Advanced; empty, yoji uses capy.ai | [agents.md](docs/agents.md#a-non-production-capy-server) |
 | MCP servers | Tools that yoji Agent can call | A streamable HTTP URL, in Settings → MCP servers | [self-hosting.md](docs/self-hosting.md#mcp-servers-for-yoji-agent) |
-| Model providers (Anthropic, OpenAI, OpenAI-compatible) | yoji Agent and AI task drafts | An API key, in Settings → Models | [agents.md](docs/agents.md#model-providers) |
+| Model providers (Anthropic, OpenAI, OpenAI-compatible) | yoji Agent, Chats and AI task drafts | An API key, in Settings → Chats | [agents.md](docs/agents.md#model-providers) |
+| Firecrawl | Web search in Chats | A Firecrawl API key, in Settings → Chats, or `FIRECRAWL_API_KEY` on the deployment | [agents.md](docs/agents.md#web-search-in-chats) |
+| ElevenLabs | Voice input | An API key, in Settings → Integrations | [agents.md](docs/agents.md#voice-input) |
 
 Every connection is optional. Each account's tokens are stored in your deployment, encrypted at rest.
 
@@ -119,7 +123,7 @@ Build the Windows installer on Windows; on macOS or Linux, `pnpm build:win` also
 
 A deployment has one owner, and every device signs in to it the same way: with the deployment's URL and a code. There are no passwords or emails (Convex Auth).
 
-- **First device, from a downloaded yoji.** Setting the deployment up from a deploy key ([Get started](#get-started-with-a-downloaded-yoji)) makes that computer the owner and signs it in. yoji mints a claim code for itself, sends the deployment only its hash, and spends it at once, so there's no code to copy and no y to answer: holding a deploy key that can push code and set variables already proves the deployment is yours.
+- **First device, from a downloaded yoji.** Connecting with Convex, or setting the deployment up from a deploy key ([Get started](#get-started-with-a-downloaded-yoji)), makes that computer the owner and signs it in. yoji mints a claim code for itself, sends the deployment only its hash, and spends it at once, so there's no code to copy and no y to answer: holding a deploy key that can push code and set variables already proves the deployment is yours.
 - **First device, from source.** The claim code that `pnpm run setup` prints creates the owner and signs that device in, so nobody who only knows the URL can claim the deployment. A claim code works once and lasts an hour, and the deployment keeps only its hash. Setup keeps running: when a device enters the code, setup shows the device's name, platform, time and a check number (the device shows the same number), and the device signs in only once you answer y. Someone who saw the code still can't use it without you. For a headless setup, `--no-confirm` lets the first device in without asking, within the hour.
 - **New sign-in notice.** Whenever a device signs in, with a claim or a pairing code, every other signed-in device says so (a notification on the Mac, a push on the phone, and a banner in the app) with a link to Settings → Devices.
 - **Every other device.** On a device that's signed in, open Settings → Devices → Pair a device (on a computer, yoji asks you to confirm in its own dialog first). It shows an 8-character code that works once, for 10 minutes. Enter the URL and that code on the new device. Only the app's own sign-in can start pairing: the deployment asks for the device's refresh token, which the desktop app keeps in its main process and never hands a window, so a page that only has the hour-long access token can't make a code. A code dies after 5 wrong guesses, and only a guess shaped like a code counts: 8 characters of the code's alphabet, ignoring case, spaces and dashes. A typo of another length, a letter codes never use, or a claim code typed after the owner exists is turned away without counting.
@@ -129,15 +133,17 @@ Settings → Devices lists every signed-in device with its own Sign out, plus Si
 
 ## Settings
 
-Press ⌘, or choose Settings from the yoji menu to change:
+Press ⌘, or choose Settings from the yoji menu. Its sections:
 
-- the Convex URL
-- the quick add shortcut, ⌃Space by default. ⌃Space is also the macOS shortcut for switching input sources, so change one of them if they clash.
-- launch at login, off on a new install, so the menu bar item is there after you log in. The last first-run step offers it too.
-- notifications when a session starts, with Open and Snooze 10 min
-- your connected accounts
-- your yoji account and every signed-in device (Devices)
-- the model provider behind yoji Agent and AI task drafts (Models)
+- **Profile:** your photo, name and email, and the yoji accounts on this computer.
+- **Preferences:** theme, language, the first day of the week, and launch at login, off on a new install, so the menu bar item is there after you log in. The last first-run step offers it too.
+- **Notifications:** when a session starts, with Open and Snooze 10 min, and for Slack, Asana and chats. Pause them all for a while.
+- **Shortcuts:** the quick add shortcut, ⌃Space by default. ⌃Space is also the macOS shortcut for switching input sources, so change one of them if they clash.
+- **Devices:** the server yoji is connected to, your yoji account, every signed-in device, and Pair a device.
+- **Tags**, **Agents** (Capy) and **Integrations** (Google Calendar, Slack, Asana, ElevenLabs): your tags and connected accounts.
+- **Chats:** the model providers behind Chats, yoji Agent and AI task drafts, the default model, and web search.
+- **yoji Agent:** its standing instructions and skills.
+- **MCP servers:** tools yoji Agent can call.
 
 ## Shortcuts
 
@@ -145,14 +151,15 @@ Press ? in the app for the full list.
 
 | Keys | Action |
 | --- | --- |
-| C / ⌃Space | New task in the app / from any app |
-| ⌘K | Command menu |
-| G then T / G then C | Tasks / Calendar |
+| N / ⌃Space | New task in the app / from any app |
+| ⌘K, ⌘J | Search and commands, yoji Agent |
+| T, C, I, A, D | Tasks, Calendar, Inbox, Agents, Documents |
 | J, K, ↵, Esc | Move, open, close |
 | S, P, L | Status, priority, tags |
 | H or ⇧D, ⇧E | Schedule, length |
-| D, R, ⌘⌫, ⌘Z | Done, rename, delete, undo |
-| T, ←/→, W, A | Calendar: today, previous/next, week/day, add tasks to a session |
+| S then D, R, ⌘⌫, ⌘Z | Done, rename, delete, undo |
+| U, Z, E, N | Inbox: read or unread, later, archive, make a task |
+| T, ←/→, W, A | Calendar: today, previous/next, week or day, add tasks to a session |
 
 ## Develop
 

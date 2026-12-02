@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import schema from './schema';
+import { UNFINISHED } from './turns';
 import { canvasAgent } from './canvasAgent.fixture';
 import { sealedBefore } from './sealed.fixture';
 import { isSealed, openToken } from './tokens';
@@ -309,6 +310,6 @@ describe('tool calls written as markup, per route', () => {
     const { t, claude } = await setup();
     script[ANTHROPIC] = [{ content: [{ type: 'text', text: '<function_calls>\n' + invoke('web_search', 'query', 'x') + '\n</function_calls>' }], stop_reason: 'end_turn' }];
     const { reply } = await ask(t, { text: Q, model: { provider: claude, model: 'claude-sonnet-9' } });
-    expect(reply).toMatchObject({ status: 'error', text: 'I didn’t get an answer back. Try again?' });
+    expect(reply).toMatchObject({ status: 'error', text: UNFINISHED.plain });
   });
 });
