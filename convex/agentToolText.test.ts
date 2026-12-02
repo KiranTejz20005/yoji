@@ -114,12 +114,28 @@ describe('yoji Agent: tool calls written as markup, per route', () => {
     });
   }
 
+  for (const route of ['anthropic', 'openai', 'compatible', 'house'] as const) {
+    it(route + ': asks again for the JSON step in the system prompt, never in a turn the model could take for yours', async () => {
+      const { t, model } = await setup(route);
+      script(route, 'Orbit launch is on Oct 20.', ANSWER);
+      const reply = await ask(t, 'when is the orbit launch?', model);
+      expect(reply).toMatchObject({ status: 'done', text: 'Orbit launch is on Oct 20.' });
+      const body = route === 'house' ? null : sent[1]!.body;
+      const system = route === 'anthropic' ? body.system : route === 'openai' ? body.instructions : (body?.messages ?? overlay.messages[1]!)[0].content;
+      const turns: { role: string; content: string }[] = route === 'anthropic' ? body.messages : route === 'openai' ? body.input : (body?.messages ?? overlay.messages[1]!).slice(1);
+      expect(system).toContain('wasn’t one JSON object');
+      expect(turns.map((m) => m.role)).toEqual(['user']);
+      expect(JSON.stringify(turns)).not.toMatch(/JSON object|Note from yoji|Orbit launch is on Oct 20/);
+    });
+  }
+
   it('one slip early in a turn doesn’t use up the retry for a later one', async () => {
     const { t } = await setup('house');
     script('house', 'Let me look.', '{"calls": [{"tool": "findTasks", "args": {"text": "orbit"}}]}', 'Found it, one moment.', ANSWER);
     const reply = await ask(t, 'when is the orbit launch?');
     expect(overlay.messages).toHaveLength(4);
-    expect(overlay.messages[3]!.at(-1)!.content).toContain('wasn’t one JSON object');
+    expect(overlay.messages[3]![0]).toMatchObject({ role: 'system', content: expect.stringContaining('wasn’t one JSON object') });
+    expect(overlay.messages[3]!.slice(1).some((m) => m.content.includes('JSON object'))).toBe(false);
     expect(reply).toMatchObject({ status: 'done', text: 'Orbit launch is on Oct 20.', steps: ['Found YJ-1'] });
   });
 

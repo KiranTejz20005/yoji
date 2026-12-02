@@ -2,6 +2,8 @@
 //
 // A signed-in device starts pairing and shows the code; the new device types it with the deployment's URL. A code is 8
 // characters of Crockford base32 (40 bits), lasts PAIRING_TTL, works once, and dies on its MAX_MISSES-th wrong guess.
+// A used or guessed-out code keeps its row, marked `ended`, until the next code or a cancel replaces it, so typing it
+// again says what happened to it (used, expired or too many wrong tries) instead of the plain wrong-code answer.
 // Only a well-formed guess counts as wrong: one that reads as 8 characters of ALPHABET once normalizeCode has cleaned it.
 // A typo of another length, a letter the codes never use (U, or anything outside A to Z and 0 to 9), or a claim code
 // typed after the owner exists is turned away without touching the live code. There is at most one live code, so a
@@ -26,8 +28,12 @@ const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const WELL_FORMED = new RegExp(`^[${ALPHABET}]{8}$`);
 
 export const WRONG_CODE = 'That code didn’t work. Codes last 10 minutes and work once.';
+/** The answers to the live code typed after it stopped working. Only someone who has the code can see them. */
+export const CODE_USED = 'That code was already used, and a code works once. Choose New code on the device that shows it, then type the new code.';
+export const CODE_EXPIRED = 'That code expired, because codes last 10 minutes. Choose New code on the device that shows it, then type the new code.';
+export const CODE_GUESSED = 'That code stopped working after 5 wrong tries. Choose New code on the device that shows it, then type the new code.';
 /** The one answer to a wrong code on a deployment with no owner, whether or not a claim code was minted, so a guess can't tell. */
-export const WRONG_CLAIM = 'Enter the claim code that pnpm run setup printed to create this deployment’s owner account. Without one, run pnpm run setup -- --new-claim-code.';
+export const WRONG_CLAIM = 'This yoji server has no owner yet. Type the claim code that setup printed to become its owner. Without one, run setup again with --new-claim-code.';
 /** What a device that starts pairing without its refresh token hears: a yoji from before the proof, which can't send it. */
 export const PAIR_UPDATE = 'Update yoji on this device to pair a new device.';
 /** What a device hears when the refresh token it sent isn't this session's, or has expired. */
@@ -81,16 +87,21 @@ export const redeem = internalMutation({
     const now = Date.now();
     const typedHash = await sha256(typed);
     const row = await ctx.db.query('pairings').withIndex('by_hash', (q) => q.eq('hash', typedHash)).first();
-    if (row && row.expiresAt > now) {
-      await ctx.db.delete(row._id);
+    if (row?.ended) return { error: row.ended === 'used' ? CODE_USED : CODE_GUESSED };
+    if (row && row.expiresAt <= now) return { error: CODE_EXPIRED };
+    if (row) {
+      await ctx.db.patch(row._id, { ended: 'used' });
       await noteSignIn(ctx, { device, platform, via: 'pairing' });
       return { userId: found.userId };
     }
+    let guessedOut = false;
     for (const live of await ctx.db.query('pairings').collect()) {
-      if (live.expiresAt <= now || live.misses + 1 >= MAX_MISSES) await ctx.db.delete(live._id);
-      else await ctx.db.patch(live._id, { misses: live.misses + 1 });
+      if (live.ended || live.expiresAt <= now) continue;
+      const misses = live.misses + 1;
+      guessedOut ||= misses >= MAX_MISSES;
+      await ctx.db.patch(live._id, misses < MAX_MISSES ? { misses } : { misses, ended: 'guessed' });
     }
-    return { error: WRONG_CODE };
+    return { error: guessedOut ? CODE_GUESSED : WRONG_CODE };
   },
 });
 
@@ -139,6 +150,6 @@ export const live = userQuery({
   args: {},
   handler: async (ctx): Promise<{ expiresAt: number } | null> => {
     const row = await ctx.db.query('pairings').first();
-    return row ? { expiresAt: row.expiresAt } : null;
+    return row && !row.ended ? { expiresAt: row.expiresAt } : null;
   },
 });

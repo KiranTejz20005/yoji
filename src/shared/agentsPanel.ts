@@ -78,9 +78,10 @@ export const capyChatKey = (c: Pick<CapyChat, 'id'>): string => `capychat:${c.id
 /**
  * A plain model chat as convex/plainChats.ts lists it: `working` while its reply runs, `stalled` while a reply that
  * stopped showing life waits for recovery (src/shared/turnLease.ts), `repliedAt` once its reply ended and `failed`
- * when that ended in an error, `readAt` when you last opened or sent in it, and `line` its newest reply's first line.
+ * when that ended in an error, `readAt` when you last opened or sent in it, `line` its newest reply's first line, and
+ * `archived` once you archived it (Archived lists it then).
  */
-export interface PlainPanelChat { _id: string; title: string; updatedAt: number; working: boolean; stalled?: boolean; repliedAt?: number; failed?: boolean; readAt?: number; line?: string; model?: { provider: string; model: string } }
+export interface PlainPanelChat { _id: string; title: string; updatedAt: number; working: boolean; stalled?: boolean; repliedAt?: number; failed?: boolean; readAt?: number; line?: string; model?: { provider: string; model: string }; archived?: boolean }
 
 /**
  * A plain chat's row state in the agent chats' own terms (Chat's state, need and unread), so the Mac and the phone
@@ -96,13 +97,31 @@ export function plainChatState(c: Pick<PlainPanelChat, 'working' | 'stalled' | '
   return { state: 'ready', unread: fresh };
 }
 
-/** Whether a plain chat counts toward the Agents counter and app badge, as an agent chat that needs you or has a reply you haven't read does. */
-export const plainWaiting = (c: Pick<PlainPanelChat, 'working' | 'stalled' | 'repliedAt' | 'failed' | 'readAt'>): boolean => {
+/**
+ * Whether a plain chat counts toward the Agents counter and app badge, as an agent chat that needs you or has a reply you
+ * haven't read does. An archived one never does, and never notifies.
+ */
+export const plainWaiting = (c: Pick<PlainPanelChat, 'working' | 'stalled' | 'repliedAt' | 'failed' | 'readAt' | 'archived'>): boolean => {
+  if (c.archived) return false;
   const s = plainChatState(c);
   return s.state === 'needs' || s.unread;
 };
 /** A plain chat's row key in the Agents list. */
 export const plainKey = (id: string): string => `plain:${id}`;
+
+/** A plain chat's link, as its row menu's Copy link copies it: the Mac opens it in Agents and the phone on its chat screen (app/agents/plain/[id]). */
+export const plainChatUrl = (id: string): string => `yoji://agents/plain/${encodeURIComponent(id)}`;
+
+/** The plain chat a yoji:// link names, or null when it isn't a plain chat's link. */
+export function plainChatOf(url: string): string | null {
+  const m = /^yoji:\/\/agents\/plain\/([^/?#]+)\/?$/i.exec(url.trim());
+  if (!m || m[1] === 'new') return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return null;
+  }
+}
 
 /** A chat in the agents panel, whichever backend it's on. */
 export interface PanelChat { key: string; at: number; pinnedAt?: number; canvas?: Chat; capy?: CapyChat; plain?: PlainPanelChat }
@@ -118,16 +137,16 @@ const asPanelChats = (canvas: readonly Chat[], capy: readonly CapyChat[], plain:
  * (capyChats:list) and the plain model chats (plainChats:list), leaving out the ones you archived.
  */
 export function panelChats(canvas: readonly Chat[], capy: readonly CapyChat[], plain: readonly PlainPanelChat[] = []): PanelChat[] {
-  return asPanelChats(canvas, capy.filter((c) => !c.archived), plain);
+  return asPanelChats(canvas, capy.filter((c) => !c.archived), plain.filter((c) => !c.archived));
 }
 
 /**
  * What Archived lists under its agents, newest first, from the same reads as panelChats: the agent’s archived chats
- * (agents:list's archived), and the Capy chats capyChats:list marks `archived`. Its count is this list's length, so the
- * number on the Archived row is always the rows it opens to.
+ * (agents:list's archived), and the Capy and plain chats capyChats:list and plainChats:list mark `archived`. Its count is
+ * this list's length, so the number on the Archived row is always the rows it opens to.
  */
-export function archivedChats(canvas: readonly Chat[], capy: readonly CapyChat[]): PanelChat[] {
-  return asPanelChats(canvas, capy.filter((c) => c.archived)).sort((a, b) => b.at - a.at);
+export function archivedChats(canvas: readonly Chat[], capy: readonly CapyChat[], plain: readonly PlainPanelChat[] = []): PanelChat[] {
+  return asPanelChats(canvas, capy.filter((c) => c.archived), plain.filter((c) => c.archived)).sort((a, b) => b.at - a.at);
 }
 
 /** The title a panel chat row shows: an agent chat's canvas, or a Capy or plain chat's title. */

@@ -25,6 +25,8 @@ import { mediaTypeOf, UPLOAD_MAX } from '../src/shared/uploads';
 
 /** How many earlier messages a reply sees. */
 const HISTORY = 40;
+/** The longest name a plain chat takes; a new chat's first message is cut to it. */
+export const TITLE_MAX = 60;
 
 /** The system prompt: the date, the chat's limits, and what it can do on the web (src/shared/webSearch.ts). */
 export const system = (today: string, timezone: string, web: string) =>
@@ -37,7 +39,8 @@ const firstLine = (text: string) => (text.split('\n').find((l) => l.trim()) ?? '
  * The 60 newest plain chats, each with `working` while its last reply is going, `stalled` when that reply's run ended
  * without finishing it and the server hasn't ended it yet (convex/turns.ts; `working` is false then), `repliedAt` once it
  * finished and `failed` when that was an error, `readAt` (src/shared/agentsPanel.ts plainChatState), its newest reply's first line,
- * its model and its effort. The list, the counters (attention.ts) and the pushes (push.ts) all read it.
+ * its model, its effort, and `archived` once you archived it. The list, the counters (attention.ts) and the pushes (push.ts)
+ * all read it; an archived chat counts and notifies for nothing (plainWaiting).
  */
 export async function plainRows(ctx: QueryCtx) {
   return Promise.all((await ctx.db.query('agentChats').withIndex('by_updated').order('desc').filter((q) => q.eq(q.field('plain'), true)).take(60)).map(async (c) => {
@@ -46,7 +49,7 @@ export async function plainRows(ctx: QueryCtx) {
     const replied = last?.role === 'assistant' && !working && !dead ? last : undefined;
     const repliedAt = replied ? replied.doneAt ?? replied.createdAt : undefined;
     const line = replied ? firstLine(replied.text) : '';
-    return { _id: c._id, title: c.title, updatedAt: c.updatedAt, working, ...(dead ? { stalled: true } : {}), ...(repliedAt ? { repliedAt } : {}), ...(replied?.status === 'error' ? { failed: true } : {}), ...(c.readAt ? { readAt: c.readAt } : {}), ...(line ? { line } : {}), ...(c.model ? { model: { provider: c.model.provider, model: c.model.model } } : {}), ...(c.reasoning ? { reasoning: c.reasoning } : {}) };
+    return { _id: c._id, title: c.title, updatedAt: c.updatedAt, working, ...(dead ? { stalled: true } : {}), ...(repliedAt ? { repliedAt } : {}), ...(replied?.status === 'error' ? { failed: true } : {}), ...(c.readAt ? { readAt: c.readAt } : {}), ...(line ? { line } : {}), ...(c.model ? { model: { provider: c.model.provider, model: c.model.model } } : {}), ...(c.reasoning ? { reasoning: c.reasoning } : {}), ...(c.archivedAt ? { archived: true } : {}) };
   }));
 }
 
@@ -55,13 +58,73 @@ export const list = userQuery({
   handler: async (ctx) => plainRows(ctx),
 });
 
-/** Marks a plain chat read: opening it clears its unread dot or failed badge on every device, and takes its notification down. */
+/** The plain chat `chatId` names, or the error a client shows when it's gone. */
+async function plainChat(ctx: QueryCtx, chatId: string) {
+  const id = ctx.db.normalizeId('agentChats', chatId), row = id && (await ctx.db.get(id));
+  if (!id || !row?.plain) throw new ConvexError('That chat was deleted');
+  return row;
+}
+
+/**
+ * Marks a plain chat read: opening it clears its unread dot or failed badge on every device, and takes its notification
+ * down. `read: false` is the row menu's Mark as unread: readAt moves to just before its newest reply, so that reply shows
+ * as unread again (plainChatState); a chat with no finished reply has nothing to be unread.
+ */
 export const read = userMutation({
+  args: { chatId: v.string(), read: v.optional(v.boolean()) },
+  handler: async (ctx, { chatId, read = true }) => {
+    const id = ctx.db.normalizeId('agentChats', chatId), row = id && (await ctx.db.get(id));
+    if (!id || !row?.plain) return null;
+    if (read) {
+      await ctx.db.patch(id, { readAt: Date.now() });
+      await nudgePush(ctx);
+      return null;
+    }
+    const last = await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', id)).order('desc').first();
+    if (last?.role !== 'assistant' || last.status === 'working') return null;
+    await ctx.db.patch(id, { readAt: (last.doneAt ?? last.createdAt) - 1 });
+    return null;
+  },
+});
+
+/** Renames a plain chat from its row menu, on every device. */
+export const rename = userMutation({
+  args: { chatId: v.string(), title: v.string() },
+  handler: async (ctx, { chatId, title }) => {
+    const row = await plainChat(ctx, chatId), name = title.replace(/\s+/g, ' ').trim();
+    if (!name) throw new ConvexError('Give the chat a name');
+    if (name.length > TITLE_MAX) throw new ConvexError(`A chat's name can be at most ${TITLE_MAX} characters`);
+    if (name !== row.title) await ctx.db.patch(row._id, { title: name });
+    return null;
+  },
+});
+
+/**
+ * Archives a plain chat (Agents lists it under Archived, and it stops counting or notifying), or brings it back. Sending
+ * in an archived chat brings it back too, as a new turn brings back an archived agent chat.
+ */
+export const archive = userMutation({
+  args: { chatId: v.string(), archived: v.boolean() },
+  handler: async (ctx, { chatId, archived }) => {
+    const row = await plainChat(ctx, chatId);
+    if (archived === !!row.archivedAt) return null;
+    await ctx.db.patch(row._id, { archivedAt: archived ? Date.now() : undefined });
+    await nudgePush(ctx);
+    return null;
+  },
+});
+
+/** Deletes a plain chat for good: its messages, the files they carried, and the chat. A reply still running finds nothing to finish. */
+export const remove = userMutation({
   args: { chatId: v.string() },
   handler: async (ctx, { chatId }) => {
     const id = ctx.db.normalizeId('agentChats', chatId), row = id && (await ctx.db.get(id));
     if (!id || !row?.plain) return null;
-    await ctx.db.patch(id, { readAt: Date.now() });
+    for (const m of await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', id)).collect()) {
+      for (const f of m.files ?? []) if (await ctx.db.system.get(f.storageId)) await ctx.storage.delete(f.storageId);
+      await ctx.db.delete(m._id);
+    }
+    await ctx.db.delete(id);
     await nudgePush(ctx);
     return null;
   },
@@ -116,10 +179,10 @@ export const send = userMutation({
         if (!(await stalled(ctx, last))) throw new ConvexError('Still answering');
         await endStalled(ctx, last);
       }
-      await ctx.db.patch(chat, { updatedAt: now, readAt: now, ...(reasoning ? { reasoning } : {}) });
+      await ctx.db.patch(chat, { updatedAt: now, readAt: now, archivedAt: undefined, ...(reasoning ? { reasoning } : {}) });
     } else {
       const effort = reasoning ?? (await defaultReasoning(ctx));
-      chat = await ctx.db.insert('agentChats', { title: (body || files[0]!.name).replace(/\s+/g, ' ').slice(0, 60), createdAt: now, updatedAt: now, readAt: now, plain: true, ...(pick ? { model: pick } : {}), ...(effort ? { reasoning: effort } : {}) });
+      chat = await ctx.db.insert('agentChats', { title: (body || files[0]!.name).replace(/\s+/g, ' ').slice(0, TITLE_MAX), createdAt: now, updatedAt: now, readAt: now, plain: true, ...(pick ? { model: pick } : {}), ...(effort ? { reasoning: effort } : {}) });
     }
     await ctx.db.insert('agentMessages', { chatId: chat, role: 'user', text: body, status: 'done', steps: [], cards: [], ...(attached.length ? { files: attached } : {}), ...(requestId ? { requestId } : {}), createdAt: now });
     const reply = await ctx.db.insert('agentMessages', { chatId: chat, role: 'assistant', text: '', status: 'working', steps: [], cards: [], today, timezone, createdAt: now + 1 });

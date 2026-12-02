@@ -128,10 +128,32 @@ export function withMentions(text: string, people: { id: string; name: string }[
   return [...people].sort((a, b) => b.name.length - a.name.length).reduce((t, p) => t.split(`@${p.name}`).join(`<@${p.id}>`), text);
 }
 
-/** Posts as the user (needs the chat:write user scope), in the thread when there is one, and returns the new message's ts. */
+/**
+ * Why Slack didn't post a reply, in words the reply's Retry can sit under, with Slack's own code kept at the end so a
+ * failure can be matched to Slack's docs. Slack Connect channels add their own refusals (restricted_action,
+ * team_access_not_granted, ekm_access_denied), since the other organization's settings apply there too.
+ */
+export function replyRefusal(error: string | undefined): string {
+  const code = error ?? 'no_response';
+  const why =
+    code === 'missing_scope' ? 'Add the chat:write user scope to the Slack app, then reconnect Slack in Settings'
+    : code === 'not_in_channel' ? 'You aren’t in this channel in Slack, so the reply wasn’t posted. Join it in Slack, then retry'
+    : code === 'channel_not_found' ? 'Slack can’t find this channel for your account, so the reply wasn’t posted'
+    : code === 'is_archived' ? 'This channel is archived in Slack, so the reply wasn’t posted'
+    : code === 'thread_not_found' || code === 'message_not_found' ? 'The thread is gone from Slack, so the reply wasn’t posted'
+    : code.startsWith('restricted_action') || code === 'team_access_not_granted' ? 'Slack doesn’t let you post here (a workspace or shared channel setting), so the reply wasn’t posted'
+    : code === 'ekm_access_denied' ? 'Your Slack admins’ key management blocked this reply, so it wasn’t posted'
+    : code === 'msg_too_long' ? 'The reply is too long for Slack. Shorten it, then retry'
+    : code === 'rate_limited' || code === 'ratelimited' ? 'Slack is limiting how fast replies go out. Wait a moment, then retry'
+    : code === 'invalid_auth' || code === 'not_authed' || code === 'token_revoked' || code === 'token_expired' || code === 'account_inactive' ? 'Slack signed yoji out. Reconnect Slack in Settings, then retry'
+    : 'Slack didn’t post the reply';
+  return `${why} (${code})`;
+}
+
+/** Posts as the user (needs the chat:write user scope), in the thread when there is one, and returns the new message's ts: a reply without one never counts as posted. */
 export async function reply(s: SlackApi, to: { channel: string; threadTs?: string }, text: string, people: { id: string; name: string }[] = []): Promise<string> {
   const r = await s.web('chat.postMessage', { channel: to.channel, thread_ts: to.threadTs, text: withMentions(text, people) });
-  if (!r?.ok) throw new ProviderError(r?.error === 'missing_scope' ? 'Add the chat:write user scope to the Slack app, then reconnect Slack in Settings' : `Slack: ${r?.error ?? 'reply failed'}`, 200);
+  if (!r?.ok || !r.ts) throw new ProviderError(replyRefusal(r?.ok ? 'no_ts' : r?.error), 200);
   return String(r.ts);
 }
 
@@ -259,10 +281,27 @@ export interface Reaction { name: string; count: number; mine?: boolean; image?:
 /** How thread messages link out and load files: the workspace's web address, the channel, and a signer for file URLs. */
 export interface MessageContext { base: string; channel: string; sign: (url: string) => Promise<string>; emoji?: Map<string, string>; canEdit?: boolean }
 
-/** The whole thread a message sits in, oldest first (needs the *:history user scopes). */
+/** The most messages of one thread yoji keeps: its first message and the newest replies. */
+export const THREAD_KEEP = 200;
+/** The most pages of 200 one thread read follows, so a runaway thread can't spend the sync. */
+const THREAD_PAGES = 10;
+
+/**
+ * The thread a message sits in, oldest first (needs the *:history user scopes): its first message and its newest
+ * THREAD_KEEP - 1 replies. conversations.replies lists a thread oldest first, a page at a time, so a thread longer than
+ * one page is read to its end, or the newest replies (the ones that matter) would never show.
+ */
 export async function thread(s: SlackApi, to: { channel: string; threadTs: string }, known: SlackUsers, me?: string, cx?: MessageContext): Promise<{ messages: ThreadMessage[]; users: SlackUsers }> {
-  const r = await api(s, 'conversations.replies', { channel: to.channel, ts: to.threadTs, limit: '200' });
-  return messagesOf(s, r.messages ?? [], known, me, cx);
+  const raw = new Map<string, any>();
+  let cursor: string | undefined;
+  for (let page = 0; page < THREAD_PAGES; page++) {
+    const r = await api(s, 'conversations.replies', { channel: to.channel, ts: to.threadTs, limit: '200', cursor });
+    for (const m of r.messages ?? []) raw.set(String(m.ts), m);
+    cursor = r.has_more ? r.response_metadata?.next_cursor || undefined : undefined;
+    if (!cursor) break;
+  }
+  const all = [...raw.values()].sort((a, b) => Number(a.ts) - Number(b.ts));
+  return messagesOf(s, all.length > THREAD_KEEP ? [all[0], ...all.slice(1 - THREAD_KEEP)] : all, known, me, cx);
 }
 
 /** A DM conversation's latest messages, oldest first. */
@@ -297,7 +336,7 @@ export async function upload(s: SlackApi, to: { channel: string; threadTs?: stri
     ids.push({ id: r.file_id, title: f.name });
   }
   const done = await s.web('files.completeUploadExternal', { files: ids, channel_id: to.channel, thread_ts: to.threadTs, initial_comment: text ? withMentions(text, people) : undefined });
-  if (!done?.ok) throw new ProviderError(`Slack: ${done?.error ?? 'upload failed'}`, 200);
+  if (!done?.ok) throw new ProviderError(done?.error === 'missing_scope' ? 'Reconnect Slack in Settings to allow attachments' : replyRefusal(done?.error), 200);
 }
 
 /** Moves your read cursor in a conversation to `ts`, so Slack shows it read up to there (im:write for a DM, mpim:write for a group DM). */

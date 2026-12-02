@@ -110,6 +110,25 @@ describe('upgrading from the shared access key', () => {
   });
 });
 
+describe('launch at login', () => {
+  it('is off on a new install until the person turns it on', async () => {
+    rmSync(settingsFile());
+    const config = await launch(true);
+    expect(config.isFirstRun()).toBe(true);
+    expect(config.settings().launchAtLogin).toBe(false);
+    config.saveSettings({});
+    expect(stored().launchAtLogin).toBe(false);
+  });
+
+  it('stays on for an install from before, whether or not its settings file names it', async () => {
+    expect((await launch(true)).settings().launchAtLogin).toBe(true);
+    writeFileSync(settingsFile(), JSON.stringify({ convexUrl: 'https://example.convex.cloud', launchAtLogin: true }));
+    expect((await launch(true)).settings().launchAtLogin).toBe(true);
+    writeFileSync(settingsFile(), JSON.stringify({ convexUrl: 'https://example.convex.cloud', launchAtLogin: false }));
+    expect((await launch(true)).settings().launchAtLogin).toBe(false);
+  });
+});
+
 describe('secret storage on Windows and Linux', () => {
   it('seals with DPAPI on Windows without the Mac marker', async () => {
     runOn('win32');

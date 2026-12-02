@@ -44,6 +44,7 @@ export { TAG_COLORS, tagSlug };
 import { getTabsState, getTabView, inboxIcon, openNewTab, openTab, openTask, selectTab } from './Tabs';
 import { activeRoute, routeKey } from './tabsModel';
 import { canvasChatRef } from '../../shared/canvasLink';
+import { plainChatOf, plainKey } from '../../shared/agentsPanel';
 import { capyCodeOf, capyCodePage } from '../../shared/capyLinks';
 import type { FlightTarget } from '../../shared/integrations';
 import { chatKey } from '../../shared/agents';
@@ -761,10 +762,11 @@ export function openChatTab(chat: string): void {
   setUI({ agentFocus: chat });
 }
 
-/** A link in a message: an agent chat opens in yoji, everything else in the browser. */
+/** A link in a message: an agent chat or a plain chat's link opens in yoji, everything else in the browser. */
 export function openLink(url: string): void {
-  const ref = canvasChatRef(url), code = capyCodeOf(url);
+  const ref = canvasChatRef(url), code = capyCodeOf(url), plain = plainChatOf(url);
   if (ref) openChatTab(chatKey(ref));
+  else if (plain) openChatTab(plainKey(plain));
   else if (code) void capyCodePage(code, getIntegrationsSource()?.resolveCapyCode).then(openExternal);
   else openExternal(url);
 }
@@ -1159,25 +1161,34 @@ export function handleNav(e: NavEvent): void {
   if (e.type === 'openSession') {
     const b = m.session(e.id);
     if (!b) return;
+    openTab({ kind: 'cal' });
     setUI({ anchor: fromKey(b.day).getTime(), page: 'cal' });
     afterRender(() => openBlockPop(b._id));
     return;
   }
   if (e.type === 'revealTask') {
+    openTab({ kind: 'tasks' });
     setUI({ page: 'tasks', tag: null });
     revealTask(m.task(e.id));
     return;
   }
-  if (e.type === 'openInbox') {
-    setUI({ page: 'inbox', inboxFocus: e.id });
-    return;
-  }
+  if (e.type === 'openInbox') return openInboxItem(e.id);
   if (e.type === 'openChat') return openChatTab(e.chat);
   if (e.type === 'openFile') return openTab({ kind: 'document', id: fileDocumentId(e.path) });
   if (e.type === 'revealOverdue') {
+    openTab({ kind: 'tasks' });
     setUI({ page: 'tasks', tag: null });
     revealTask(m.tasks.find((t) => m.overdue(t)));
   }
+}
+
+/**
+ * Shows one Inbox item, in the tab you're on as the sidebar's Inbox does. The tab has to move with the page: a tab
+ * still saying it shows a favorite takes a click on that favorite as already done, and nothing happens.
+ */
+export function openInboxItem(id: string): void {
+  openTab({ kind: 'inbox' });
+  setUI({ page: 'inbox', inboxFocus: id });
 }
 
 /* ---------- selection, bulk edits and ordering ---------- */

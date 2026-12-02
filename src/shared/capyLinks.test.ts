@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { capyApiSettings, capyThreads, capyCodeOf, capyCodePage, capyCodeUrl, capyIssueUrl, capyPage } from './capyLinks';
+import { capyApiSettings, capyProjectSettings, capyThreads, capyCodeOf, capyCodePage, capyCodeUrl, capyIssueUrl, capyPage } from './capyLinks';
 import { parseMarkdown, type Block } from './markdown';
 import { withRefs } from './refs';
 
@@ -96,5 +96,6 @@ describe('Capy API settings', () => {
   // Capy mints keys only under Settings → API (docs.capy.ai/api-reference/authentication), at capy.ai/settings/api.
   it('opens the page where Capy creates API keys', () => {
     expect(capyApiSettings()).toBe('https://capy.ai/settings/api');
+    expect(capyProjectSettings()).toBe('https://capy.ai/settings/projects');
   });
 });

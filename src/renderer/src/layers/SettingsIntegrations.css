@@ -9,8 +9,6 @@
 .si-note{padding:0 16px 12px 60px;margin-top:-6px;font-size:12px;line-height:1.5;color:var(--text-3)}
 .si-note code{font:11px var(--mono);letter-spacing:0;color:var(--text-2)}
 /* Where a Capy key comes from (CapyKeyHelp), in first run and Settings › Agents. */
-.capy-help{display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:var(--text-2)}
-.si-note .capy-help{margin-bottom:8px}
 .si-card .btn:disabled{opacity:.55;cursor:default}
 .si-skel{display:flex;align-items:center;gap:12px;min-height:60px;padding:12px 16px}
 .si-skel .lg{width:32px;height:32px;flex:none;border-radius:8px;background:var(--section)}

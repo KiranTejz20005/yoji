@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Chat } from './agents';
-import { agentBrief, archivedChats, crewLine, conversationKind, panelChats, panelSections, stillArchived, STARTER_AGENT, type CapyChat } from './agentsPanel';
+import { agentBrief, archivedChats, crewLine, conversationKind, panelChats, panelSections, plainChatOf, plainChatUrl, plainWaiting, stillArchived, STARTER_AGENT, type CapyChat, type PlainPanelChat } from './agentsPanel';
 import type { FlightThread } from './inFlight';
 import { CANVAS } from './canvasAgent';
 
@@ -69,6 +69,16 @@ describe('Archived beside the live list', () => {
     expect(archivedChats([chat(`${CANVAS}:b`, 6)], capyChats).map((c) => c.key)).toEqual(['capychat:c2', `${CANVAS}:b`, 'capychat:c3']);
   });
 
+  it('moves an archived plain chat from the live list to Archived, where it stops counting', () => {
+    const plain = (id: string, at: number, more: Partial<PlainPanelChat> = {}): PlainPanelChat => ({ _id: id, title: id, updatedAt: at, working: false, ...more });
+    const unread = { repliedAt: 8, readAt: 2 };
+    const chats = [plain('p1', 7), plain('p2', 8, { archived: true, ...unread })];
+    expect(panelChats([], [], chats).map((c) => c.key)).toEqual(['plain:p1']);
+    expect(archivedChats([chat(`${CANVAS}:b`, 6)], [capy('c2', 9, true)], chats).map((c) => c.key)).toEqual(['capychat:c2', 'plain:p2', `${CANVAS}:b`]);
+    expect(plainWaiting(plain('p3', 8, unread))).toBe(true);
+    expect(plainWaiting(plain('p3', 8, { ...unread, archived: true }))).toBe(false);
+  });
+
   it('keeps a chat archived until it moves on after you archived it', () => {
     expect(stillArchived({ lastActivityAt: 10 })).toBe(false);
     expect(stillArchived({ archivedAt: 10, lastActivityAt: 10 })).toBe(true);
@@ -77,6 +87,15 @@ describe('Archived beside the live list', () => {
 
   it('calls the Capy Captains section Captains, and the rest stays Pinned and Chats', () => {
     expect(panelSections<{ id: string; pinnedAt?: number }, { at: number }>([{ id: 'cap' }], []).map((s) => s.title)).toEqual(['Captains', 'Chats']);
+  });
+});
+
+describe('a plain chat link', () => {
+  it('names the chat, and reads back only a plain chat link', () => {
+    expect(plainChatUrl('k57abc')).toBe('yoji://agents/plain/k57abc');
+    expect(plainChatOf(plainChatUrl('k57abc'))).toBe('k57abc');
+    expect(plainChatOf('yoji://agents/plain/k57abc/')).toBe('k57abc');
+    for (const url of ['yoji://agents/plain/new', 'yoji://agents/plain/', 'yoji://agents/plain/a/b', `yoji://${CANVAS}?board=cv&chat=ch`, 'https://example.com/agents/plain/k57abc']) expect(plainChatOf(url)).toBeNull();
   });
 });
 

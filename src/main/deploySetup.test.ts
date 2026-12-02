@@ -27,7 +27,7 @@ const signIn = vi.fn(async (_: { url: string; code: string }) => null as string 
 vi.mock('./session', () => ({ signIn: (input: { url: string; code: string }) => signIn(input) }));
 vi.mock('node:fs', async (real) => ({ ...(await real<typeof import('node:fs')>()), existsSync: () => true }));
 
-const { authKeys, cliEnv, failure, SECRETS, setUpDeployment } = await import('./deploySetup');
+const { authKeys, cliEnv, deploymentForKey, failure, SECRETS, setUpDeployment } = await import('./deploySetup');
 
 type Call = { url: string; auth: string; body: { path?: string; args?: unknown[]; changes?: { name: string; value: string | null }[] } };
 let calls: Call[] = [];
@@ -91,6 +91,39 @@ describe('setting a deployment up from a deploy key', () => {
     expect(failure('TypeError: fetch failed (ENOTFOUND api.convex.dev)')).toMatch(/Couldn’t reach Convex/);
     expect(failure('403 Forbidden: this key does not have permission to set environment variables')).toMatch(/isn’t allowed/);
     expect(failure('✖ Schema validation failed\n  Document in table tasks')).toBe('Setup stopped: Document in table tasks');
+  });
+});
+
+describe('finding the deployment a deploy key is for', () => {
+  const answer = (status: number, body: unknown) => {
+    const seen: { url: string; body: unknown }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      seen.push({ url: String(url), body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify(body), { status });
+    });
+    return seen;
+  };
+
+  it('asks Convex’s API, as the CLI does, and answers the Cloud URL', async () => {
+    const seen = answer(200, URL_);
+    expect(await deploymentForKey(` ${KEY} `)).toEqual({ url: URL_ });
+    expect(seen).toEqual([{ url: 'https://api.convex.dev/api/deployment/url_for_key', body: { deployKey: KEY } }]);
+  });
+
+  it('says Convex didn’t accept a key it refuses, never quoting it', async () => {
+    answer(401, { code: 'AuthenticationFailed', message: 'Invalid Convex deploy key' });
+    const r = await deploymentForKey(KEY);
+    expect(r).toEqual({ error: expect.stringMatching(/didn’t accept that key/) });
+    expect(JSON.stringify(r)).not.toContain('eyJ2');
+  });
+
+  it('tells a network failure apart, and turns down an answer that isn’t a Convex Cloud URL', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND api.convex.dev') });
+    });
+    expect(await deploymentForKey(KEY)).toEqual({ error: expect.stringMatching(/Couldn’t reach Convex/) });
+    answer(200, 'http://example.com');
+    expect(await deploymentForKey(KEY)).toEqual({ error: expect.stringMatching(/stopped before it finished/) });
   });
 });
 

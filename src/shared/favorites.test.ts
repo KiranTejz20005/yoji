@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Chat } from './agents';
 import type { Captain } from './captains';
-import type { CapyChat } from './agentsPanel';
+import type { CapyChat, PlainPanelChat } from './agentsPanel';
 import { MAX_FAVORITES, favoriteKind, favoriteNeeds, favoriteRows, movedFavorite, parseFavorites, validFavorites, withFavorite, withoutFavorite, yojiChatKey, type FavoriteSources } from './favorites';
 import { CANVAS } from './canvasAgent';
 
@@ -100,7 +100,26 @@ describe('favorite rows', () => {
   });
 
   it('only read the lists the favorites need', () => {
-    expect(favoriteNeeds(['capy:c1', 'yoji:y1'])).toEqual({ captain: true, capychat: false, [CANVAS]: false, yoji: true });
-    expect(favoriteNeeds([])).toEqual({ captain: false, capychat: false, [CANVAS]: false, yoji: false });
+    expect(favoriteNeeds(['capy:c1', 'yoji:y1'])).toEqual({ captain: true, capychat: false, [CANVAS]: false, yoji: true, plain: false });
+    expect(favoriteNeeds(['plain:p1'])).toEqual({ captain: false, capychat: false, [CANVAS]: false, yoji: false, plain: true });
+    expect(favoriteNeeds([])).toEqual({ captain: false, capychat: false, [CANVAS]: false, yoji: false, plain: false });
+  });
+});
+
+describe('plain chat favorites', () => {
+  const plain = (id: string, more: Partial<PlainPanelChat> = {}): PlainPanelChat => ({ _id: id, title: 'Chat ' + id, updatedAt: 0, working: false, ...more });
+
+  it('keep a plain chat by its Agents key, which the backend takes', () => {
+    expect(favoriteKind('plain:p1')).toBe('plain');
+    expect(withFavorite([], 'plain:p1')).toEqual(['plain:p1']);
+    expect(parseFavorites(JSON.stringify(['plain:p1', 'capy:a']))).toEqual(['plain:p1', 'capy:a']);
+    expect(validFavorites(JSON.stringify(['plain:p1']))).toBe(true);
+  });
+
+  it('draw it by its title, and drop it while it is archived or once it is deleted', () => {
+    const list = ['plain:p1', 'capy:c1'];
+    expect(favoriteRows(list, { ...none, captains: [captain('c1')], plain: [plain('p1', { title: 'Snow shovels' })] }).map((r) => [r.kind, r.title])).toEqual([['plain', 'Snow shovels'], ['captain', 'Captain c1']]);
+    expect(favoriteRows(list, { ...none, plain: [plain('p1', { archived: true })] })).toEqual([]);
+    expect(favoriteRows(list, { ...none, plain: [] })).toEqual([]);
   });
 });

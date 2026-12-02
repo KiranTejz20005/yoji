@@ -12,7 +12,7 @@ import { choiceOf, refOf, type AgentModelRef } from '../../shared/agentModels';
 import { DraftRefused, sendDraft } from '../../shared/draftChat';
 import { AgentPaneHead } from './agentsUi';
 import { useAutoGrow } from './autoGrow';
-import { CaptainFace, RowPin, sendIcon } from './Captains';
+import { CaptainFace, RowMore, RowPin, sendIcon } from './Captains';
 import { I } from './icons';
 import { integrationError, listAge, useCapyModels, useModelDefaults } from './integrationsData';
 import { useAgentModels } from './AgentModelPicker';
@@ -21,6 +21,7 @@ import { BrandMark, MODEL_MARKS, ProviderMark } from './ProviderMark';
 import { openSettings, toast } from './store';
 import { MicButton, useDictation, VoiceStrip } from './voice';
 import { AgentButton } from './AgentButton';
+import { CapyConnect } from './CapyConnect';
 import { ChannelPicker, ChipField, useChannelTags } from './ChannelTags';
 import './AgentsBeta.css';
 import { CANVAS } from '../../shared/canvasAgent';
@@ -93,6 +94,7 @@ export function AgentRow({ c, on, tab, menu, now, onPick, onMenu, onPin, read }:
         onMenu(e.clientX, e.clientY, e.currentTarget.offsetTop);
       }}
     >
+      <RowMore onMenu={onMenu} />
       <i className="ibx-dot" aria-label={waiting(c) ? t('agents.list.needsYou') : undefined} />
       <CaptainFace c={c} />
       <div className="ibx-rt">
@@ -109,8 +111,43 @@ export function AgentRow({ c, on, tab, menu, now, onPick, onMenu, onPin, read }:
   );
 }
 
-/** A chat, whichever backend it's on: its source's face with its state badge, its title (`sub` quietly after it) and its newest message. `needs` lights it like unread. */
-export function ChatRow({ id, title, sub, at, pinnedAt, unread, needs = false, source, company, badge, line, dim = false, on, tab, menu, now, onPick, onMenu, onPin, read }: RowBase & { id: string; title: string; sub?: string; at: number; pinnedAt?: number; unread: boolean; needs?: boolean; source: 'capy' | typeof CANVAS | 'model'; company?: string | null; badge?: ReactNode; line?: string; dim?: boolean }): ReactElement {
+/** A row's title as a field while you rename it: Return or clicking away saves, Esc keeps the name it had. */
+function RowRename({ title, onDone }: { title: string; onDone: (title: string | null) => void }): ReactElement {
+  const t = useT();
+  const field = useRef<HTMLInputElement>(null), done = useRef(false);
+  const finish = (value: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(value);
+  };
+  useEffect(() => {
+    const f = requestAnimationFrame(() => (field.current?.focus(), field.current?.select()));
+    return () => cancelAnimationFrame(f);
+  }, []);
+  return (
+    <input
+      ref={field}
+      className="ibx-author ag-rename"
+      defaultValue={title}
+      maxLength={NAME_MAX}
+      aria-label={t('agents.list.renameLabel')}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') (e.preventDefault(), finish(e.currentTarget.value));
+        else if (e.key === 'Escape') (e.preventDefault(), finish(null));
+      }}
+      onBlur={(e) => finish(e.currentTarget.value)}
+    />
+  );
+}
+
+/**
+ * A chat, whichever backend it's on: its source's face with its state badge, its title (`sub` quietly after it) and its
+ * newest message. `needs` lights it like unread. `rename` turns its title into a field, and hears the new name (null to keep it).
+ */
+export function ChatRow({ id, title, sub, at, pinnedAt, unread, needs = false, source, company, badge, line, dim = false, on, tab, menu, now, onPick, onMenu, onPin, read, rename }: RowBase & { id: string; title: string; sub?: string; at: number; pinnedAt?: number; unread: boolean; needs?: boolean; source: 'capy' | typeof CANVAS | 'model'; company?: string | null; badge?: ReactNode; line?: string; dim?: boolean; rename?: (title: string | null) => void }): ReactElement {
   const t = useT();
   return (
     <div
@@ -126,11 +163,12 @@ export function ChatRow({ id, title, sub, at, pinnedAt, unread, needs = false, s
         onMenu(e.clientX, e.clientY, e.currentTarget.offsetTop);
       }}
     >
+      {rename ? null : <RowMore onMenu={onMenu} />}
       <i className="ibx-dot" aria-label={unread ? t('agents.list.unread') : undefined} />
       <ChatFace source={source} company={company} badge={badge} />
       <div className={line ? 'ibx-rt' : 'ibx-rt agb-one'}>
         <div className="ibx-l1">
-          <span className="ibx-author">{title}</span>
+          {rename ? <RowRename title={title} onDone={rename} /> : <span className="ibx-author">{title}</span>}
           {sub ? <span className="agb-part">{sub}</span> : null}
           <span className="ibx-time" title={new Date(at).toLocaleString()}>
             <span className="ag-ago">{listAge(at, now)}</span>
@@ -166,7 +204,10 @@ export function StarterRow({ on, tab, onPick }: { on: boolean; tab: boolean; onP
   );
 }
 
-/** The starter agent's pane: what it is, and Set up (its name and instructions filled in, to keep or change) or Connect Capy. */
+/**
+ * The starter agent's pane: what it is, and Set up (its name and instructions filled in, to keep or change). Before Capy
+ * is connected this is where yoji first asks for it, so the pane explains Capy and connects it in place (CapyConnect).
+ */
 export function StarterPane({ capy, onSetUp }: { capy: boolean; onSetUp: () => void }): ReactElement {
   const t = useT();
   return (
@@ -181,10 +222,7 @@ export function StarterPane({ capy, onSetUp }: { capy: boolean; onSetUp: () => v
             <button className="btn pri" onClick={onSetUp}>{t('agents.list.setUp', { name: STARTER_AGENT.name })}</button>
           </div>
         ) : (
-          <div className="agb-acts">
-            <button className="btn pri" onClick={() => openSettings('agents')}>{t('agents.list.connectCapy')}</button>
-            <span className="agb-note">{t('agents.list.connectCapyNote')}</span>
-          </div>
+          <CapyConnect />
         )}
       </div>
     </article>

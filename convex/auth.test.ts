@@ -6,7 +6,7 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { CLAIM_TTL, CONFIRM_TTL, MAX_WAITING, claimWait, type ClaimWait } from '../src/shared/claim';
 import { claimHash } from './claim';
-import { MAX_MISSES, normalizeCode, PAIR_REFUSED, PAIR_UPDATE } from './pairing';
+import { CODE_EXPIRED, CODE_GUESSED, CODE_USED, MAX_MISSES, normalizeCode, PAIR_REFUSED, PAIR_UPDATE, WRONG_CLAIM } from './pairing';
 import schema from './schema';
 import { slow } from '../scripts/testTimeout';
 
@@ -101,7 +101,7 @@ describe('the claim code', () => {
 
   it('never lets wrong claim codes lock the owner out: the right one still claims after 25 wrong ones in a minute', async () => {
     const t = await deployment(CLAIM);
-    for (let i = 0; i < 25; i++) await expect(signIn(t, `guess-${i}`)).rejects.toThrow(/claim code that pnpm run setup printed/);
+    for (let i = 0; i < 25; i++) await expect(signIn(t, `guess-${i}`)).rejects.toThrow(WRONG_CLAIM);
     expect([await count(t, 'owner'), await count(t, 'authSessions')]).toEqual([0, 0]);
     await uses((await signIn(t, CLAIM)).as);
     expect(await count(t, 'owner')).toBe(1);
@@ -182,7 +182,7 @@ describe('pairing codes', () => {
     await uses(phone.as);
     expect(phone.subject.split('|')[0]).toBe(mac.subject.split('|')[0]);
     expect(await mac.as.query(api.pairing.live, {})).toBeNull();
-    await expect(signIn(t, code)).rejects.toThrow(WRONG);
+    await expect(signIn(t, code)).rejects.toThrow(CODE_USED);
     expect(await count(t, 'authSessions')).toBe(2);
   });
 
@@ -194,14 +194,16 @@ describe('pairing codes', () => {
     await uses(pc.as);
   });
 
-  it('expires after 10 minutes', async () => {
+  it('expires after 10 minutes, and says so to the code itself without counting it as a wrong guess', async () => {
     vi.useFakeTimers();
     const t = await deployment(CLAIM);
     const mac = await signIn(t, CLAIM);
     const { code } = await pair(mac);
     vi.advanceTimersByTime(10 * 60_000 + 1);
-    await expect(signIn(t, code)).rejects.toThrow(WRONG);
-    expect(await count(t, 'pairings')).toBe(0);
+    await expect(signIn(t, code)).rejects.toThrow(CODE_EXPIRED);
+    await expect(signIn(t, 'ZZZZ-ZZZZ')).rejects.toThrow(WRONG);
+    await expect(signIn(t, code)).rejects.toThrow(CODE_EXPIRED);
+    expect(await t.run(async (ctx) => (await ctx.db.query('pairings').first())?.misses)).toBe(0);
   });
 
   it('a new code replaces the old one, and cancelling ends it', async () => {
@@ -222,9 +224,10 @@ describe('pairing codes', () => {
     const { code } = await pair(mac);
     for (let i = 0; i < 4; i++) await expect(signIn(t, i % 2 ? '2222-2222' : '0000-0000')).rejects.toThrow(WRONG);
     expect(await t.run(async (ctx) => (await ctx.db.query('pairings').first())?.misses)).toBe(4);
+    await expect(signIn(t, '1111-1111')).rejects.toThrow(CODE_GUESSED);
+    expect(await mac.as.query(api.pairing.live, {})).toBeNull();
+    await expect(signIn(t, code)).rejects.toThrow(CODE_GUESSED);
     await expect(signIn(t, '1111-1111')).rejects.toThrow(WRONG);
-    expect(await count(t, 'pairings')).toBe(0);
-    await expect(signIn(t, code)).rejects.toThrow(WRONG);
 
     const next = await pair(mac);
     await expect(signIn(t, 'ZZZZ-ZZZZ')).rejects.toThrow(WRONG);
@@ -253,9 +256,9 @@ describe('pairing codes', () => {
       await expect(signIn(t, 'nope')).rejects.toThrow(WRONG);
     }
     expect(await t.run(async (ctx) => (await ctx.db.query('pairings').first())?.misses)).toBe(MAX_MISSES - 1);
-    await expect(signIn(t, wrong)).rejects.toThrow(WRONG);
-    expect(await count(t, 'pairings')).toBe(0);
-    await expect(signIn(t, code)).rejects.toThrow(WRONG);
+    await expect(signIn(t, wrong)).rejects.toThrow(CODE_GUESSED);
+    expect(await mac.as.query(api.pairing.live, {})).toBeNull();
+    await expect(signIn(t, code)).rejects.toThrow(CODE_GUESSED);
   });
 
   it('reads a typed code without caring about case, spaces or dashes, with I and L as 1 and O as 0', () => {
@@ -282,7 +285,7 @@ describe('starting pairing takes the session’s refresh token', () => {
       await expect(mac.as.mutation(api.pairing.start, { refreshToken })).rejects.toThrow(PAIR_REFUSED);
     }
     await expect(phone.as.mutation(api.pairing.start, { refreshToken: mac.refreshToken })).rejects.toThrow(PAIR_REFUSED);
-    expect(await count(t, 'pairings')).toBe(0);
+    expect((await t.run((ctx) => ctx.db.query('pairings').collect())).map((r) => r.ended)).toEqual(['used']);
   });
 
   it('refuses an expired refresh token', async () => {
@@ -414,7 +417,7 @@ describe('claim code expiry and storage', () => {
     await expect(t.mutation(internal.claim.mint, { hash: CLAIM, confirm: true })).rejects.toThrow(/SHA-256/);
     await mint(t, CLAIM);
     await mint(t, 'claim-5678');
-    await expect(signIn(t, CLAIM)).rejects.toThrow(/claim code that pnpm run setup printed/);
+    await expect(signIn(t, CLAIM)).rejects.toThrow(WRONG_CLAIM);
     await signIn(t, 'claim-5678');
   });
 });
@@ -434,7 +437,7 @@ describe('confirming a claim in the setup terminal', () => {
     expect(wait.until - Date.now()).toBeGreaterThan(CONFIRM_TTL - 5000);
     expect(await waits(t, CLAIM, { ...MAC, request: wait.request })).toMatchObject({ request: wait.request, check: wait.check });
     await expect(signIn(t, CLAIM, { ...MAC, request: 'f'.repeat(64) })).rejects.toThrow(/used or replaced/);
-    await expect(signIn(t, 'wrong', { ...MAC, request: wait.request })).rejects.toThrow(/claim code that pnpm run setup printed/);
+    await expect(signIn(t, 'wrong', { ...MAC, request: wait.request })).rejects.toThrow(WRONG_CLAIM);
     expect([await count(t, 'users'), await count(t, 'owner'), await count(t, 'authSessions'), await count(t, 'signIns')]).toEqual([0, 0, 0, 0]);
     expect(await t.query(api.claim.request, { request: wait.request })).toBe('waiting');
     const s = await state();
@@ -526,7 +529,7 @@ describe('confirming a claim in the setup terminal', () => {
 
   it('wrong claim codes make no request, and never stop the right one from asking the owner', async () => {
     const { t } = await confirmable();
-    for (let i = 0; i < 25; i++) await expect(signIn(t, `guess-${i}`)).rejects.toThrow(/claim code that pnpm run setup printed/);
+    for (let i = 0; i < 25; i++) await expect(signIn(t, `guess-${i}`)).rejects.toThrow(WRONG_CLAIM);
     expect(await count(t, 'claimRequests')).toBe(0);
     await waits(t, CLAIM, MAC);
     expect(await count(t, 'claimRequests')).toBe(1);

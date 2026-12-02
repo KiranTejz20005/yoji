@@ -25,6 +25,16 @@
 .ag-pin.on,.ag-pin.on:hover{color:var(--acc-ink)}
 .ag-row:hover .ag-pin,:where(:root:not(.pointer)) .ag-row:focus-within .ag-pin{display:grid}
 .ag-row:hover:has(.ag-pin) .ibx-time,:where(:root:not(.pointer)) .ag-row:focus-within:has(.ag-pin) .ibx-time{visibility:hidden}
+.ag-more{display:none;position:absolute;z-index:1;top:7px;right:9px;width:22px;height:20px;place-items:center;border-radius:6px;color:var(--text-3)}
+.ag-more:hover,.ag-row.ctx .ag-more{background:var(--sec);color:var(--text)}
+.ag-row:hover .ag-more,.ag-row.ctx .ag-more,:where(:root:not(.pointer)) .ag-row:focus-within .ag-more{display:grid}
+.ag-row:has(.ag-more) .ag-pin{right:19px}
+.ag-row.ctx:has(.ag-more) .ibx-time,:where(:root:not(.pointer)) .ag-row:focus-within:has(.ag-more) .ibx-time{visibility:hidden}
+.ag-row:is(:hover,.ctx):has(.ag-more) .ibx-time{min-width:18px}
+.ag-row:is(:hover,.ctx):has(.ag-pin):has(.ag-more) .ibx-time{min-width:36px}
+.ag-rename{flex:1;min-width:0;height:20px;margin:-1px 0;padding:0 5px;border:0;border-radius:5px;background:var(--bg);box-shadow:var(--focus-ring);color:var(--text);font:inherit;font-weight:560;outline:none}
+.arc .btn.ibx-danger{background:var(--red);color:#fff}
+.arc .btn.ibx-danger:hover{background:color-mix(in oklab,var(--red) 88%,white)}
 .ag-row{--ag-ago:3.7em}
 .ag-row .ibx-ctx{padding-right:calc(var(--ag-ago) + 8px)}
 .ag-none{padding:14px 22px;font-size:12.5px;color:var(--text-3)}

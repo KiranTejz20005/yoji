@@ -14,12 +14,18 @@ yoji runs on macOS today. Windows and Linux builds are in preview. The phone app
 
 A downloaded yoji needs no Node, git or terminal. It sets your Convex deployment up itself.
 
-1. Create a free project at [dashboard.convex.dev](https://dashboard.convex.dev). On its Settings page, copy the Deployment URL (`https://<deployment>.convex.cloud`).
-2. Open yoji and paste the URL. yoji sees that it isn't on the deployment yet and offers **Let yoji set it up**.
-3. Click **Open dashboard**, which goes straight to that deployment's settings. In the deploy keys section, generate a deploy key named yoji. If it asks what the key may do, allow deploying code, reading and writing environment variables, and running internal functions.
-4. Paste the key and click **Set up yoji**. yoji pushes its backend (the copy that ships inside the app), sets the deployment's secrets and the signing keys for yoji accounts, makes this computer the owner and signs you in.
+1. Open yoji and click **Connect with Convex**. Convex opens in your browser: sign in, or sign up for free with Google, GitHub or email, and confirm the code yoji shows.
+2. If Convex asks, accept its terms in yoji. If you're in several Convex teams, pick one.
+3. yoji makes a project called yoji (or reuses the one an earlier try made), pushes its backend (the copy that ships inside the app), sets the deployment's secrets and the signing keys for yoji accounts, makes this computer the owner and signs you in.
 
-yoji uses the key for that one setup: it's held in memory, never saved, and never shown in an error. You can delete it in the dashboard once you're signed in. On a self-hosted backend, paste its admin key instead ([docs/self-hosting.md](docs/self-hosting.md#self-hosted-convex)).
+Connecting keeps nothing on your computer. yoji runs the Convex CLI it carries with an empty home folder of its own, so it never reads or replaces your own `npx convex login`, and asks it for the sign-in's token instead of a saved login. It holds that token in memory only to make the project and a deploy key that expires in an hour, then forgets both. If yoji's project already has its owner (you set yoji up on another computer), yoji skips setup and asks you to sign in with a pairing code instead.
+
+**Using a deployment you already have.** Click **Use a deployment you already have** and paste either:
+
+- a **deploy key** from the deployment's Settings page (Deploy Keys, Create Deploy Key, Select all, Create). The key says which deployment it's for, so yoji finds the URL and sets it up without asking for anything else; or
+- the **Cloud URL** from the top of the same page (`https://<deployment>.convex.cloud`). If yoji isn't on it yet, it offers **Let yoji set it up** and asks for a deploy key.
+
+yoji uses a key for that one setup: it's held in memory, never saved, and never shown in an error. You can delete it in the dashboard once you're signed in. On a self-hosted backend, paste its URL and then its admin key ([docs/self-hosting.md](docs/self-hosting.md#self-hosted-convex)).
 
 ## Quickstart: build from source
 
@@ -32,7 +38,7 @@ Building yoji yourself? You need an Apple Silicon Mac (or a Windows or Linux com
 
 `pnpm run setup` installs dependencies, creates a Convex project and development deployment (it asks you to sign in to Convex, or to start without an account), and sets the deployment's secrets and the signing keys for yoji accounts. It prints the Convex URL that yoji asks for on first launch and the claim code it asks for when you create your account, then offers to start `pnpm dev`. If you start without an account, your deployment runs on your computer only while `pnpm convex` runs: setup keeps it running until setup ends, and after that you run `pnpm convex` in another terminal whenever you use yoji. Use `pnpm run setup`, not `pnpm setup`: pnpm 10 and older read `pnpm setup` as their own built-in command.
 
-**Download a release.** Signed and notarized Mac builds will be published on [GitHub Releases](https://github.com/firecrawl/yoji/releases), with automatic updates, once the first release is out. Until then, [build the app yourself](#build-the-mac-app-yourself). Unsigned Windows and Linux previews will be published in the same release ([Windows and Linux (preview)](#windows-and-linux-preview)). Either way you need your own Convex deployment ([docs/self-hosting.md](docs/self-hosting.md)).
+**Download a release.** [yoji.sh](https://yoji.sh) links the newest release on [GitHub Releases](https://github.com/firecrawl/yoji/releases): a signed and notarized Mac build that updates itself, and unsigned Windows and Linux previews ([Windows and Linux (preview)](#windows-and-linux-preview)). Either way you need your own Convex deployment ([docs/self-hosting.md](docs/self-hosting.md)).
 
 ## Features
 
@@ -73,7 +79,7 @@ A build you make yourself doesn't update itself. Pull and build again to update.
 
 The Windows and Linux builds are previews. Neither is code-signed, and Linux has the few limits listed below. Every build runs against the same kind of production deployment as the Mac app: set it up first, as step 1 of [Build the Mac app yourself](#build-the-mac-app-yourself) describes, and enter its URL on first launch.
 
-**Downloads.** Once the first release is published, these previews will sit on [GitHub Releases](https://github.com/firecrawl/yoji/releases) beside the Mac build:
+**Downloads.** These previews are on [GitHub Releases](https://github.com/firecrawl/yoji/releases) beside the Mac build:
 
 | File | What it is | Updates itself |
 | --- | --- | --- |
@@ -127,7 +133,7 @@ Press ⌘, or choose Settings from the yoji menu to change:
 
 - the Convex URL
 - the quick add shortcut, ⌃Space by default. ⌃Space is also the macOS shortcut for switching input sources, so change one of them if they clash.
-- launch at login, on by default, so the menu bar item is always there
+- launch at login, off on a new install, so the menu bar item is there after you log in. The last first-run step offers it too.
 - notifications when a session starts, with Open and Snooze 10 min
 - your connected accounts
 - your yoji account and every signed-in device (Devices)

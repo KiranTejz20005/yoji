@@ -11,6 +11,8 @@ export interface ArchiveAsk {
   run: () => void;
   /** What the Mac's popover hangs from when it isn't the row, like the chat header's Archive button. */
   anchor?: Element | null;
+  /** A delete asks "Delete …?" with a red Delete instead, the same way: Return deletes, Esc keeps it. */
+  verb?: 'delete';
 }
 
 export interface ArchiveQuestion extends ArchiveAsk {
@@ -21,7 +23,7 @@ export interface ArchiveQuestion extends ArchiveAsk {
 /** Return and a click archive only once the confirm has finished arriving, so a typed "sure⏎" or a double-click can't. */
 export const CONFIRM_ARM_MS = SLIDE_MS;
 
-export const archiveTitle = (name: string): string => t('agents.archive.title', { name });
+export const archiveTitle = (name: string, verb?: 'delete'): string => t(verb === 'delete' ? 'agents.archive.deleteTitle' : 'agents.archive.title', { name });
 
 export type ConfirmKey = 'archive' | 'cancel' | 'hold' | 'swap';
 

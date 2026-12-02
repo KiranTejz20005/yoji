@@ -16,6 +16,7 @@ import type { FlightIssue, FlightThread } from '../src/shared/inFlight';
 import { convexOverlay } from './overlay';
 import { capyAdapter, capyApiOf, capyKeyToSeal, capyRequest, capyRowData, capyRowOf, type CapyRow } from './adapters/capy';
 import { CAPY_SERVER_PROBLEMS, capyHost, capyServerOf } from '../src/shared/capyServer';
+import { CAPY_API } from '../src/shared/config';
 import { urlRefusal } from './net';
 import { mcpAdapter } from './adapters/mcp';
 import type { AgentConnection } from '../src/shared/agentAdapter';
@@ -164,7 +165,7 @@ export const connectCapy = userAction({
   args: { apiKey: v.string(), server: v.optional(v.object({ web: v.string(), api: v.string() })) },
   handler: async (ctx, { apiKey, server: typed }): Promise<null> => {
     const key = apiKey.trim();
-    if (!/^\S{8,512}$/.test(key)) throw new ConvexError('That doesn’t look like a Capy API key');
+    if (!/^\S{8,512}$/.test(key)) throw new ConvexError('That doesn’t look like a Capy API key. Copy the whole key from Capy, with no spaces, and paste it again.');
     const checked = typed ? capyServerOf(typed.web, typed.api) : { server: null };
     if ('problem' in checked) throw new ConvexError(CAPY_SERVER_PROBLEMS[checked.problem]);
     const server = checked.server ?? undefined;
@@ -176,7 +177,7 @@ export const connectCapy = userAction({
     const sealed = await sealInput(key, at), secret = server ? await sealInput(capyKeyToSeal(key, server), at) : sealed;
     const conn = { id: 'capy', kind: 'capy' as const, label: 'Capy', config: server ? { server } : {}, secret: key };
     await capyRequest(conn, '/captains').catch((e: unknown) => {
-      throw e instanceof ConvexError && String(e.data).startsWith('Capy turned the API key down') ? new ConvexError(`Capy turned the API key down at ${capyHost(capyApiOf(conn))}. A key works only on the Capy server it was made on.`) : e;
+      throw e instanceof ConvexError ? new ConvexError(capyKeyProblem(String(e.data), key, capyApiOf(conn), !!server)) : e;
     });
     await ctx.runMutation(internal.agents.saveCapy, { secret, ...(server ? { server } : {}) });
     const row = await ctx.runQuery(internal.agents.capyRow, {});
@@ -184,6 +185,19 @@ export const connectCapy = userAction({
     return null;
   },
 });
+
+/**
+ * What connecting says when Capy didn't take a key, with the next step in it: for a refusal, why a key gets turned down
+ * and where a new one comes from (on a Capy server from Advanced, that a key works only where it was made); for anything
+ * else, such as Capy not answering, that the key wasn't saved and to try again. The host is named only off Capy's own API.
+ */
+export function capyKeyProblem(why: string, key: string, api: string, typedServer: boolean): string {
+  if (!why.startsWith('Capy turned the API key down')) return `Couldn’t check the key with Capy: ${why.replace(/\.$/, '')}. The key wasn’t saved, so try again in a minute.`;
+  const refused = api === CAPY_API ? 'Capy turned the API key down.' : `Capy turned the API key down at ${capyHost(api)}.`;
+  if (typedServer) return `${refused} A key works only on the Capy server it was made on.`;
+  const hint = key.startsWith('capy_') ? 'It may have been revoked or expired, or copied only in part.' : 'Capy API keys start with capy_, so check that you copied the key itself.';
+  return `${refused} ${hint} Make a new key on Capy’s API page and paste it here.`;
+}
 
 /** Disconnects Capy: its row stays, keyless, until you connect a key again. */
 export const disconnectCapy = userMutation({

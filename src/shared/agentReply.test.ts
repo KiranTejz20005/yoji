@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceLink } from './agent';
-import { choiceButtons, footerSources, namedRefs, namesTask, replyRuns, replyTasks, shortTitle, suggestionButtons, taskMentions, tidyReply } from './agentReply';
+import { choiceButtons, footerSources, namedRefs, namesTask, replyRuns, replyTasks, shortTitle, suggestionButtons, taskMentions, tidyReply, withoutFormatTalk } from './agentReply';
 import { CANVAS, CANVAS_NAME } from './canvasAgent';
 
 const task = (id: string, label: string): SourceLink => ({ kind: 'task', id, label });
@@ -186,5 +186,18 @@ describe('each task chipped once', () => {
 
   it('cites a quiet mention once with the server, the same as a chip', () => {
     expect(namedRefs(overTagged)).toEqual(['YJ-107', 'YJ-112', 'YJ-106', 'YJ-111', 'YJ-108', 'YJ-113', 'YJ-109', 'YJ-104', 'YJ-105']);
+  });
+});
+
+describe('a reply that answers yoji’s format note instead of you', () => {
+  const leaked = 'Mara, you’re right, that last answer wasn’t a single JSON object. The content stands: the timing message isn’t in this Slack thread.\n\nThe visual is due **Fri Dec 4**.';
+
+  it('drops the apology and the "content stands" in front, and draws the rest', () => {
+    expect(withoutFormatTalk(leaked)).toBe('The timing message isn’t in this Slack thread.\n\nThe visual is due **Fri Dec 4**.');
+    expect(tidyReply(leaked, [])).toBe('The timing message isn’t in this Slack thread.\n\nThe visual is due **Fri Dec 4**.');
+  });
+
+  it('leaves JSON alone when the reply is about JSON, or names it after the opening', () => {
+    for (const text of ['Export it as one JSON object per task.', 'Done. My last answer named the JSON export task YJ-4.', 'The export is ready.\n\nThat last answer was a JSON object on purpose.']) expect(withoutFormatTalk(text)).toBe(text);
   });
 });

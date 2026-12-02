@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CallError, findItem, inboxHint, itemRef, needsApproval, parseClock, parseStep, planCalls, planDraft, runRead, sourceLinks, systemPrompt, TASK_REFERENCES, TOOLS, userTurn, type World, type WItem, type WTask } from './agent';
+import { CallError, findItem, inboxHint, itemRef, needsApproval, parseClock, parseStep, planCalls, planDraft, runRead, sourceLinks, systemPrompt, TASK_REFERENCES, TOOLS, pastedPassages, userTurn, type World, type WItem, type WTask } from './agent';
 import { CANVAS, CANVAS_NAME } from './canvasAgent';
 import { DEFAULT_WORKSPACE, guidancePrompt } from './agentGuidance';
 
@@ -306,5 +306,17 @@ describe('how a reply is laid out', () => {
 
       "
     `);
+  });
+});
+
+describe('pasted text in a message', () => {
+  it('takes a quoted block, or a long paragraph after the first, as pasted', () => {
+    expect(pastedPassages('no no dont u see his latest message:\n\nOn timing, a couple of our existing projects have been extended since we last spoke. Would a later start work?')).toEqual(['on timing a couple of our existing projects have been extended since we last spoke would a later start work']);
+    expect(pastedPassages('he said\n> could we push the start to January, since two projects ran long on our side?')).toEqual(['could we push the start to january since two projects ran long on our side']);
+  });
+
+  it('takes nothing from a message he typed in one go', () => {
+    expect(pastedPassages('draft a reply to Theo saying a later start works for us, ideally the week of January 12, and thank him for the heads up')).toEqual([]);
+    expect(pastedPassages('ok\n\nsounds good')).toEqual([]);
   });
 });

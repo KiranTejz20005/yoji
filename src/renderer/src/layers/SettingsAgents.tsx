@@ -10,7 +10,8 @@ import { toast, useUI } from '../store';
 import { ConfirmDisconnect, PROVIDERS, ProviderCard } from './SettingsIntegrations';
 import './SettingsIntegrations.css';
 import { CANVAS, CANVAS_NAME } from '../../../shared/canvasAgent';
-import { capyApiSettings } from '../../../shared/capyLinks';
+import { capyProjectSettings } from '../../../shared/capyLinks';
+import { CapyAbout, CapyKeyStep } from '../CapyConnect';
 import { capyServerOf, type CapyServerProblem } from '../../../shared/capyServer';
 import type { Key } from '../../../shared/i18n';
 import { useT } from '../../../shared/i18n/react';
@@ -69,34 +70,45 @@ function Row({ title, desc, children }: { title: string; desc: string; children:
   );
 }
 
-/** Capy's defaults for new chats, once Capy is connected: the workspace's model and the Capy project. */
+/**
+ * Capy's defaults for new chats, once Capy is connected: the workspace's model and the Capy project. A Capy account with
+ * no project yet gets what one is and a button to make one in Capy instead of a picker with nothing in it.
+ */
 function CapyDefaults(): ReactElement {
   const source = useIntegrationsSource(), defaults = useModelDefaults();
   const [projects, setProjects] = useState<{ id: string; name: string }[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const t = useT();
   useEffect(() => {
     if (!source?.capyProjects) return;
     let live = true;
-    source.capyProjects().then((p) => live && setProjects(p), (e: unknown) => live && (setProjects([]), toast(integrationError(e), false, 'error')));
+    source.capyProjects().then((p) => live && setProjects(p), (e: unknown) => live && (setProjects([]), setFailed(true), toast(integrationError(e), false, 'error')));
     return () => void (live = false);
   }, [source]);
   const run = (p: Promise<unknown> | undefined) => void p?.catch((e: unknown) => toast(integrationError(e), false, 'error'));
   const projectId = defaults?.projectId ?? '';
+  const none = !failed && projects?.length === 0 && !projectId;
   return (
     <>
       <Row title={t('settings.agents.defaultModel')} desc={t('settings.agents.defaultModelDesc')}>
         <ModelPicker caption={t('settings.agents.workspaceDefault')} value={defaults?.workspace ?? null} disabled={!source || !defaults} onChange={(model) => run(source?.setModelDefault?.('workspace', model))} />
       </Row>
-      <Row title={t('settings.agents.project')} desc={t('settings.agents.projectDesc')}>
-        <select className="dsel" aria-label={t('settings.agents.capyProject')} value={projectId} disabled={!source || !defaults || !projects} onChange={(e) => run(source?.setCapyProject?.(e.target.value || null))}>
-          <option value="">{t(projects ? 'settings.agents.capyDefault' : 'settings.loading')}</option>
-          {projectId && projects && !projects.some((p) => p.id === projectId) ? <option value={projectId}>{projectId}</option> : null}
-          {(projects ?? []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+      <Row title={t('settings.agents.project')} desc={t(none ? 'settings.agents.noProjects' : 'settings.agents.projectDesc')}>
+        {none ? (
+          <button type="button" className="btn" onClick={() => openExternal(capyProjectSettings())}>
+            {t('settings.agents.createProject')}
+          </button>
+        ) : (
+          <select className="dsel" aria-label={t('settings.agents.capyProject')} value={projectId} disabled={!source || !defaults || !projects} onChange={(e) => run(source?.setCapyProject?.(e.target.value || null))}>
+            <option value="">{t(projects ? 'settings.agents.capyDefault' : 'settings.loading')}</option>
+            {projectId && projects && !projects.some((p) => p.id === projectId) ? <option value={projectId}>{projectId}</option> : null}
+            {(projects ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
       </Row>
     </>
   );
@@ -194,7 +206,8 @@ function CapyKey({ capy, source }: { capy: AgentConnection | undefined; source: 
     <>
       {capy ? null : (
         <div className="si-note">
-          <CapyKeyHelp />
+          <CapyAbout />
+          <CapyKeyStep />
           {t('settings.agents.capyNote')}
         </div>
       )}
@@ -232,19 +245,6 @@ function CapyKey({ capy, source }: { capy: AgentConnection | undefined; source: 
         </div>
       ) : null}
     </>
-  );
-}
-
-/** Where a Capy key comes from. Capy shows a key only once, so someone without it makes a new one under Settings → API. */
-export function CapyKeyHelp(): ReactElement {
-  const t = useT();
-  return (
-    <div className="capy-help">
-      <span>{t('settings.agents.capyKeyOnce')}</span>
-      <button type="button" className="btn" onClick={() => openExternal(capyApiSettings())}>
-        {t('settings.agents.capyOpenApi')}
-      </button>
-    </div>
   );
 }
 

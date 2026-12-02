@@ -94,6 +94,7 @@ async function removeConnectionData(ctx: MutationCtx, id: Id<'connections'>, cal
     for (const img of i.images ?? []) await ctx.storage.delete(img.storageId);
     await ctx.db.delete(i._id);
   }
+  for (const s of await ctx.db.query('slackSends').withIndex('by_connection', (q) => q.eq('connectionId', id)).collect()) await ctx.db.delete(s._id);
 }
 
 /**

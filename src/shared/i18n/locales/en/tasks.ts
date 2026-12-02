@@ -517,6 +517,8 @@ export default {
   'tasks.quickAdd.hint': 'Type dates and labels: “fri #design !1 45m”.',
 
   'tasks.project.newMenu': 'New project…',
+  'tasks.project.first': 'Create your first project',
+  'tasks.project.firstHint': 'A project groups tasks that belong together, like a launch, a client or a trip. Tasks work without one too.',
   'tasks.project.edit': 'Edit project',
   'tasks.project.search': 'Search projects',
   'tasks.project.deleteTitle': 'Delete {name}?',

@@ -520,6 +520,8 @@ export default {
   'tasks.quickAdd.hint': '「fri #design !1 45m」のように日付とタグを入力できます。',
 
   'tasks.project.newMenu': '新規プロジェクト…',
+  'tasks.project.first': '最初のプロジェクトを作成',
+  'tasks.project.firstHint': 'プロジェクトは、ローンチ、クライアント、旅行など、関連するタスクをまとめるものです。タスクはプロジェクトがなくても使えます。',
   'tasks.project.edit': 'プロジェクトを編集',
   'tasks.project.search': 'プロジェクトを検索',
   'tasks.project.deleteTitle': '{name}を削除しますか？',

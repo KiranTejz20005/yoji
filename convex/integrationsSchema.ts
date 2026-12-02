@@ -424,6 +424,12 @@ export const integrationTables = {
    * however its turn rows change. A row is about 100 bytes and is kept for good, so the dedupe has no time window.
    */
   [LANDED]: defineTable({ requestId: v.string(), at: v.number() }).index('by_request', ['requestId']),
+  /**
+   * Every Inbox reply yoji tried to post to Slack: the item, where it was aimed (channel and thread) and what Slack said
+   * (the new message's ts, or why not), with no message text, so a send's outcome can be checked afterwards. Kept
+   * SLACK_SEND_DAYS days (inbox.logSlackSend).
+   */
+  slackSends: defineTable({ itemId: v.id('inbox'), connectionId: v.id('connections'), channel: v.string(), threadTs: v.optional(v.string()), ts: v.optional(v.string()), error: v.optional(v.string()), files: v.optional(v.number()), at: v.number() }).index('by_at', ['at']).index('by_connection', ['connectionId', 'at']),
   events: defineTable({ ...eventFields, ...eventEditFields })
     .index('by_connection', ['connectionId', 'calendarId'])
     .index('by_day', ['day'])

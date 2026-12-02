@@ -17,7 +17,7 @@ async function capyTest() {
 type Call = { method: string; path: string; body: Record<string, unknown> | null };
 
 /** Capy's API as the new agents panel uses it; `crew` answers the crew move (409 refuses it). */
-function capy(opts: { crew?: number; thread?: Record<string, unknown>; items?: object[] } = {}) {
+function capy(opts: { crew?: number; thread?: Record<string, unknown>; items?: object[]; projects?: object[] } = {}) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
@@ -25,7 +25,7 @@ function capy(opts: { crew?: number; thread?: Record<string, unknown>; items?: o
     calls.push({ method, path, body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null });
     const thread = { id: 'jam_chat', title: 'Cut the launch reel', status: 'working', archived: false, needsYou: false, hasUnreads: false, lastActivityAt: at(5), createdAt: at(5), ...opts.thread };
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-    if (path === '/projects') return json({ items: [{ id: 'prj_1', name: 'Studio' }] });
+    if (path === '/projects') return json({ items: opts.projects ?? [{ id: 'prj_1', name: 'Studio' }] });
     if (path === '/threads' && method === 'POST') return json(thread);
     if (path === '/threads/jam_chat') return json(thread);
     if (path === '/threads/jam_chat/messages') return json({ items: opts.items ?? [] });
@@ -59,6 +59,14 @@ describe('Capy chats (new agents panel)', () => {
     expect(calls.find((c) => c.path === '/threads')!.body).toEqual({ requestId: 'yoji-2', projectId: 'prj_9', message: 'hi' });
   });
 
+  it('starts the first chat with no project when the Capy account has none yet, instead of refusing it', async () => {
+    const t = await capyTest();
+    const calls = capy({ projects: [] });
+    expect(await t.action(api.capyChats.start, { requestId: 'yoji-10', text: 'Plan the launch' })).toEqual({ id: 'jam_chat' });
+    expect(calls.find((c) => c.method === 'POST' && c.path === '/threads')!.body).toEqual({ requestId: 'yoji-10', message: 'Plan the launch' });
+    expect(await t.query(api.capyChats.list, {})).toMatchObject([{ id: 'jam_chat', line: 'Plan the launch' }]);
+  });
+
   it('refreshes status from Capy and the newest message as the line once the chat moved on', async () => {
     const t = await capyTest();
     capy();
@@ -90,6 +98,15 @@ describe('Make this an agent', () => {
     expect(calls.find((c) => c.path === '/captains/cap_new/crew')!.body).toEqual({ threadId: 'jam_chat' });
     expect(await t.query(api.capyChats.list, {})).toEqual([]);
     expect((await t.query(api.capyModels.defaults, {})).agents).toEqual({ cap_new: opus });
+  });
+
+  it('makes the first agent with no project when the Capy account has none yet', async () => {
+    const t = await capyTest();
+    const calls = capy({ projects: [] });
+    expect(await t.action(api.capyChats.makeAgent, { requestId: 'yoji-11', name: 'Planner', instructions: 'Plan each launch.' })).toEqual({ captainId: 'cap_new', joined: false });
+    const create = calls.find((c) => c.method === 'POST' && c.path === '/captains')!.body!;
+    expect(create).toMatchObject({ requestId: 'yoji-11', name: 'Planner' });
+    expect(create).not.toHaveProperty('projectId');
   });
 
   it('keeps the chat a chat when Capy refuses the crew move', async () => {

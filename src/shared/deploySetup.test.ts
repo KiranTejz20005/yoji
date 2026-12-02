@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloudName, dashboardUrl, redact, setupTarget } from './deploySetup';
+import { cloudName, dashboardUrl, readPastedServer, redact, setupTarget } from './deploySetup';
 
 const URL_ = 'https://bright-otter-214.convex.cloud';
 const DEV = 'dev:bright-otter-214|eyJ2MiI6IjQ1ZTQ0ZjNkMjQ4YjQ0NjRhZTk2ZTc0MjZiYjQxNWNiIn0=';
@@ -58,5 +58,41 @@ describe('keeping the key out of what the window shows', () => {
 
   it('leaves ordinary text and short pipes alone', () => {
     expect(redact('a | b, exit 1', 'dev:x|y')).toBe('a | b, exit 1');
+  });
+});
+
+describe('what was pasted into first run’s server field', () => {
+  it('takes a dev or prod deploy key alone, so the deployment comes from the key', () => {
+    expect(readPastedServer(` ${DEV}\n`)).toEqual({ kind: 'key', key: DEV, name: 'bright-otter-214' });
+    expect(readPastedServer(`CONVEX_DEPLOY_KEY="${DEV.replace('dev:', 'prod:')}"`)).toEqual({ kind: 'key', key: DEV.replace('dev:', 'prod:'), name: 'bright-otter-214' });
+  });
+
+  it('takes the Cloud URL as it is, also from an .env line', () => {
+    expect(readPastedServer(`${URL_}/`)).toEqual({ kind: 'url', url: URL_, guessed: false });
+    expect(readPastedServer(`VITE_CONVEX_URL=${URL_}`)).toEqual({ kind: 'url', url: URL_, guessed: false });
+    expect(readPastedServer('export CONVEX_URL="https://bright-otter-214.eu-west-1.convex.cloud"')).toEqual({ kind: 'url', url: 'https://bright-otter-214.eu-west-1.convex.cloud', guessed: false });
+    expect(readPastedServer('http://127.0.0.1:3210')).toEqual({ kind: 'url', url: 'http://127.0.0.1:3210', guessed: false });
+    expect(readPastedServer('127.0.0.1:3310')).toEqual({ kind: 'url', url: 'http://127.0.0.1:3310', guessed: false });
+    expect(readPastedServer('localhost:3210')).toEqual({ kind: 'url', url: 'http://localhost:3210', guessed: false });
+    expect(readPastedServer('convex.example.com')).toEqual({ kind: 'url', url: 'https://convex.example.com', guessed: false });
+  });
+
+  it('works the Cloud URL out from the HTTP actions URL, a dashboard address, CONVEX_DEPLOYMENT or a bare name', () => {
+    const guessed = { kind: 'url', url: URL_, guessed: true };
+    expect(readPastedServer('https://bright-otter-214.convex.site')).toEqual(guessed);
+    expect(readPastedServer('https://bright-otter-214.eu-west-1.convex.site/')).toEqual({ ...guessed, url: 'https://bright-otter-214.eu-west-1.convex.cloud' });
+    expect(readPastedServer('https://dashboard.convex.dev/t/fictional-team/yoji-app/bright-otter-214/settings')).toEqual(guessed);
+    expect(readPastedServer('https://dashboard.convex.dev/d/bright-otter-214/data')).toEqual(guessed);
+    expect(readPastedServer('CONVEX_DEPLOYMENT=dev:bright-otter-214 # team: fictional-team, project: yoji')).toEqual(guessed);
+    expect(readPastedServer('bright-otter-214')).toEqual(guessed);
+  });
+
+  it('says why it can’t use a preview, project or admin key, a dashboard page with no deployment, or other text', () => {
+    expect(readPastedServer('   ')).toEqual({ kind: 'problem', problem: 'empty' });
+    expect(readPastedServer('preview:fictional-team:yoji|eyJ2MiI6')).toEqual({ kind: 'problem', problem: 'previewKey' });
+    expect(readPastedServer('project:fictional-team:yoji|eyJ2MiI6')).toEqual({ kind: 'problem', problem: 'previewKey' });
+    expect(readPastedServer('convex-self-hosted|016269c9122ebfefdb9cbb3bc04335be')).toEqual({ kind: 'problem', problem: 'adminKey' });
+    expect(readPastedServer('https://dashboard.convex.dev/t/fictional-team/yoji-app')).toEqual({ kind: 'problem', problem: 'dashboard' });
+    expect(readPastedServer('my yoji server')).toEqual({ kind: 'problem', problem: 'notUrl' });
   });
 });

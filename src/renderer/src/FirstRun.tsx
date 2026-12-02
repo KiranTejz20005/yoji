@@ -1,49 +1,70 @@
-// First run: six steps on one centered card, from a fresh install to Tasks. Welcome; the server, checked before going on;
-// the account, created on a new server and signed in to on one that has an owner; your name and email (AboutYou.tsx);
-// then a first agent and the tools of your day. All three are optional. Enter continues and Esc goes back.
-// setupGate's showsFirstRun decides when it shows, and
-// finishing it turns on the getting-started checklist on Tasks (GettingStarted, below).
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+// First run: five steps, each a full window page, from a fresh install to Tasks. Welcome, with the blossom; the server,
+// checked before going on; the account, created on a new server and signed in to on one that has an owner, or, when yoji
+// set the server up and signed in itself, a confirmation that it did; your name and email (AboutYou.tsx); then the tools of
+// your day, with launch at login, off until you turn it on. The last two are optional. A relaunch comes back to the server
+// step, or to About you once an account is signed in. Enter continues and Esc goes back. Capy isn't asked for here: only Captains need it, so the starter Captain in Agents explains and connects it the
+// first time you go to use one. setupGate's showsFirstRun decides when it shows, and finishing it turns on the
+// getting-started checklist on Tasks (GettingStarted, below).
+import { createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { ServerCheck } from '../../shared/bridge';
 import type { Provider } from '../../shared/integrations';
-import { deploymentUrl } from '../../shared/accounts';
-import { initials } from '../../shared/profile';
+import { deploymentName, deploymentUrl } from '../../shared/accounts';
+import { DASHBOARD_SETTINGS, readPastedServer } from '../../shared/deploySetup';
 import { showsChecklist } from '../../shared/setupGate';
 import { goPage, openQuick } from './actions';
-import appIcon from './assets/app-icon.png';
+import { Blossom } from './Blossom';
 import { setConfig, useConfig } from './config';
 import { AboutYou } from './AboutYou';
 import { ClaimWaiting, useSignIn } from './ClaimWait';
+import { ConvexConnect } from './ConvexConnect';
 import { DeploySetup } from './DeploySetup';
 import { useModel } from './data';
 import { I } from './icons';
-import { integrationError, useAgentConnections, useIntegrations, useIntegrationsSource } from './integrationsData';
+import { integrationError, useAgentConnections, useIntegrations } from './integrationsData';
 import { PROVIDERS, ProviderGlyph } from './layers/SettingsIntegrations';
-import { bridge } from './platform';
-import { ProviderMark } from './ProviderMark';
-import { CapyKeyHelp } from './layers/SettingsAgents';
+import { Switch } from './layers/Switch';
+import { bridge, inElectron } from './platform';
 import { openSettings, toast } from './store';
 import { openTab } from './Tabs';
 import { locale, type Key } from '../../shared/i18n';
 import { useT } from '../../shared/i18n/react';
 import { rich } from '../../shared/i18n/rich';
 
-const STEPS: Key[] = ['shell.fr.welcome', 'settings.server', 'settings.group.account', 'shell.fr.you', 'shell.fr.firstAgent', 'shell.fr.yourDay'];
+/**
+ * Set for this window while yoji sets the server up and signs in. Signing in first reloads the page (main/index.ts
+ * connect: the page's CSP has to reach the new deployment), so this is how the reloaded page knows to confirm the setup
+ * on the account step instead of jumping past it.
+ */
+const SET_UP = 'yoji.firstRun.setUp';
+
+const STEPS: Key[] = ['shell.fr.welcome', 'settings.server', 'settings.group.account', 'shell.fr.you', 'shell.fr.yourDay'];
+
+/** Where a step's Back (or Cancel) goes: the footer's left corner, outside the page that slides. */
+const BackSlot = createContext<HTMLElement | null>(null);
 
 export function FirstRun(): ReactElement {
   const cfg = useConfig();
   const t = useT();
-  const [step, setStep] = useState(() => (cfg?.welcome === 'flow' && cfg.convexUrl ? (cfg.account ? 3 : 1) : 0));
+  const [setUp, setSetUp] = useState(() => !!cfg?.account && sessionStorage.getItem(SET_UP) === '1');
+  const [step, setStep] = useState(() => (cfg?.welcome === 'flow' ? (cfg.account ? (setUp ? 2 : 3) : 1) : 0));
+  const [dir, setDir] = useState<'fwd' | 'back'>('fwd');
   const [server, setServer] = useState<ServerCheck | null>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const move = (next: number) => {
+    setDir(next < step ? 'back' : 'fwd');
+    setStep(next);
+  };
   const go = (next: number) => {
     if (next === 1 && cfg?.welcome !== 'flow') void bridge.saveConfig({ welcome: 'flow' }).then(setConfig);
-    setStep(next);
+    if (next === 3) sessionStorage.removeItem(SET_UP);
+    move(next);
   };
   const finish = async () => {
     setConfig(await bridge.saveConfig({ welcome: 'checklist' }));
     openTab({ kind: 'tasks' });
   };
-  const back = step === 1 || step === 2 || step === 5 ? () => setStep(step - 1) : undefined;
+  const back = step === 1 || (step === 2 && !setUp) || step === 4 ? () => move(step - 1) : undefined;
   const keys = useRef({ step, back, go, finish });
   keys.current = { step, back, go, finish };
   // On the document, and added before the app's own shortcuts (keyboard.ts, installed by App after this mounts), so
@@ -56,10 +77,9 @@ export function FirstRun(): ReactElement {
       if (e.key === 'Escape' && now.back) {
         e.preventDefault();
         now.back();
-      } else if (e.key === 'Enter' && now.step >= 4 && !(e.target instanceof Element && e.target.closest('input, button, textarea, a'))) {
+      } else if (e.key === 'Enter' && now.step === 4 && !(e.target instanceof Element && e.target.closest('input, button, textarea, a'))) {
         e.preventDefault();
-        if (now.step === 4) now.go(5);
-        else void now.finish();
+        void now.finish();
       }
     };
     document.addEventListener('keydown', onKey);
@@ -68,54 +88,91 @@ export function FirstRun(): ReactElement {
   return (
     <div className="setup fr">
       <div className="side-top setup-drag" />
-      <div className="pop fr-card" role="group" aria-label={t(STEPS[step])}>
+      <BackSlot.Provider value={slot}>
+        <main className="fr-page" role="group" aria-label={t(STEPS[step])}>
+          <div key={step} className={`fr-col ${dir} ${step === 0 ? 'fr-welcome' : ''}`}>
+            {step === 0 ? (
+              <>
+                <Blossom />
+                <h1>{t('shell.fr.title')}</h1>
+                <p className="fr-lead">
+                  <span>{t('shell.fr.lead')}</span> <span>{t('shell.fr.time')}</span>
+                </p>
+                <div className="fr-actions">
+                  <button type="button" className="btn pri" autoFocus onClick={() => go(1)}>
+                    {t('shell.fr.start')}
+                  </button>
+                </div>
+              </>
+            ) : step === 2 && setUp ? (
+              <SetUpDone url={cfg?.convexUrl ?? ''} onNext={() => go(3)} />
+            ) : step === 1 || (step === 2 && !server?.ok) ? (
+              <Server
+                check={server}
+                onCheck={setServer}
+                onNext={() => go(2)}
+                onSignedIn={() => {
+                  setSetUp(true);
+                  go(2);
+                }}
+                back={back}
+              />
+            ) : step === 2 && server?.ok ? (
+              <Account server={server} onNext={() => go(3)} back={back} />
+            ) : step === 3 ? (
+              <AboutYou onNext={() => go(4)} />
+            ) : (
+              <YourDay back={back} onFinish={() => void finish()} />
+            )}
+          </div>
+        </main>
+      </BackSlot.Provider>
+      <footer className="fr-bar">
+        <div className="fr-back" ref={setSlot} />
         <div className="fr-steps" aria-label={t('shell.fr.stepOf', { n: step + 1, total: STEPS.length })}>
           {STEPS.map((s, i) => (
-            <i key={s} className={i < step ? 'done' : i === step ? 'on' : ''} />
+            <i key={s} className={i === step ? 'on' : ''} />
           ))}
-          <span>{step ? t('shell.fr.nOf', { n: step + 1, total: STEPS.length }) : ''}</span>
+          <span className="fr-sr">{t('shell.fr.stepNamed', { n: step + 1, total: STEPS.length, name: t(STEPS[step]) })}</span>
         </div>
-        {step === 0 ? (
-          <>
-            <div className="fr-hero">
-              <img className="fr-icon" src={appIcon} alt="" />
-              <h1>{t('shell.fr.title')}</h1>
-              <p className="fr-lead">{t('shell.fr.lead')}</p>
-            </div>
-            <div className="fr-foot center">
-              <button type="button" className="btn pri" autoFocus onClick={() => go(1)}>
-                {t('shell.fr.start')}
-              </button>
-            </div>
-          </>
-        ) : step === 1 || !server?.ok ? (
-          <Server check={server} onCheck={setServer} onNext={() => go(2)} onSignedIn={() => go(3)} back={back} />
-        ) : step === 2 ? (
-          <Account server={server} onNext={() => go(3)} back={back} />
-        ) : step === 3 ? (
-          <AboutYou onNext={() => go(4)} />
-        ) : step === 4 ? (
-          <FirstAgent onNext={() => go(5)} />
-        ) : (
-          <YourDay back={back} onFinish={() => void finish()} />
-        )}
-      </div>
+        <div className="fr-back" />
+      </footer>
     </div>
   );
 }
 
-export function Foot({ back, children }: { back?: () => void; children: ReactNode }): ReactElement {
+/** A page's heading: the step in small type, its title and what it's for. */
+export function Head({ eyebrow, title, lead }: { eyebrow: string; title: string; lead?: ReactNode }): ReactElement {
+  return (
+    <header className="fr-head">
+      <span className="fr-eyebrow">{eyebrow}</span>
+      <h1>{title}</h1>
+      {lead ? <p className="fr-lead">{lead}</p> : null}
+    </header>
+  );
+}
+
+/** A page's buttons, under what they act on, and its Back (or `backLabel`), in the footer's corner. */
+export function Foot({ back, backLabel, children }: { back?: () => void; backLabel?: string; children?: ReactNode }): ReactElement {
+  const slot = useContext(BackSlot);
   const t = useT();
   return (
-    <div className="fr-foot">
-      {back ? (
-        <button type="button" className="btn ghost" onClick={back}>
-          {t('shell.back')}
-        </button>
-      ) : null}
-      <span className="sp" />
-      {children}
-    </div>
+    <>
+      {children ? <div className="fr-actions">{children}</div> : null}
+      {back && slot
+        ? createPortal(
+            <button type="button" className="btn ghost fr-backbtn" onClick={back}>
+              {backLabel ? null : (
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <path d="M8.5 3L4.5 7l4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+              {backLabel ?? t('shell.back')}
+            </button>,
+            slot,
+          )
+        : null}
+    </>
   );
 }
 
@@ -132,15 +189,33 @@ export function Status({ kind, children }: { kind: 'busy' | 'ok' | 'bad'; childr
 function Server({ check, onCheck, onNext, onSignedIn, back }: { check: ServerCheck | null; onCheck: (c: ServerCheck | null) => void; onNext: () => void; onSignedIn: () => void; back?: () => void }): ReactElement {
   const cfg = useConfig();
   const [url, setUrl] = useState(() => (check?.ok ? check.url : cfg?.convexUrl || (import.meta.env.DEV && (import.meta.env.VITE_CONVEX_URL as string | undefined)) || ''));
-  const [help, setHelp] = useState(false);
+  const [own, setOwn] = useState(() => !!url);
+  const [failed, setFailed] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [settingUp, setSettingUp] = useState(false);
+  const [help, setHelp] = useState(() => !url);
+  const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const t = useT();
+  const use = async (found: { url: string; key?: string }, guessed = false) => {
+    setUrl(found.url);
+    setKey(found.key ?? null);
+    setBusy(true);
+    const c = await bridge.checkServer(found.url);
+    setBusy(false);
+    onCheck(!c.ok && !c.noYoji && guessed ? { ...c, error: `${c.error} ${t('shell.fr.server.paste.guessed', { url: found.url })}` } : c);
+  };
   const submit = async () => {
     if (busy || !url.trim()) return;
     if (check?.ok) return onNext();
+    const pasted = readPastedServer(url);
+    if (pasted.kind === 'problem') return onCheck({ ok: false, error: t(`shell.fr.server.paste.${pasted.problem}`) });
+    if (pasted.kind === 'url') return use({ url: pasted.url }, pasted.guessed);
     setBusy(true);
-    onCheck(await bridge.checkServer(url));
+    const found = await bridge.deploymentForKey(pasted.key);
     setBusy(false);
+    if ('error' in found) return onCheck({ ok: false, error: found.error });
+    await use({ url: found.url, key: pasted.key });
   };
   const setup = !busy && check && !check.ok && check.noYoji;
   const signedIn = async () => {
@@ -148,6 +223,7 @@ function Server({ check, onCheck, onNext, onSignedIn, back }: { check: ServerChe
     setConfig(await bridge.getConfig());
     onSignedIn();
   };
+  const away = connecting || settingUp;
   return (
     <form
       className="fr-form"
@@ -156,37 +232,71 @@ function Server({ check, onCheck, onNext, onSignedIn, back }: { check: ServerChe
         void submit();
       }}
     >
-      <h1>{t('shell.fr.server.title')}</h1>
-      <p className="fr-lead">{t('shell.fr.server.lead')}</p>
-      <label className="fr-field">
-        <span>
-          {t('shell.fr.server.url')}
-          <button type="button" className="fr-link" aria-expanded={help} onClick={() => setHelp(!help)}>
-            {t('shell.fr.server.how')}
-          </button>
-        </span>
-        <input
-          className={`set-in ${check && !check.ok ? 'bad' : ''}`}
-          autoFocus
-          value={url}
-          spellCheck={false}
-          placeholder="https://your-deployment.convex.cloud"
-          onChange={(e) => {
-            setUrl(e.target.value);
-            onCheck(null);
+      {away ? null : <Head eyebrow={t('shell.fr.yourServer')} title={t(own ? 'shell.fr.own.title' : 'shell.fr.server.title')} lead={t(own ? 'shell.fr.own.lead' : 'shell.fr.server.lead')} />}
+      {check || busy || (own && !failed) ? null : (
+        <ConvexConnect
+          onConnected={(found) => void use(found)}
+          onBusy={setConnecting}
+          onError={() => {
+            setFailed(true);
+            setOwn(true);
           }}
-        />
-      </label>
-      {help ? (
+        >
+          {own ? null : (
+            <button type="button" className="btn" onClick={() => setOwn(true)}>
+              {t('shell.connect.advanced')}
+            </button>
+          )}
+        </ConvexConnect>
+      )}
+      {own && !settingUp ? (
+        <label className="fr-field">
+          <span>
+            {t('shell.fr.server.field')}
+            <button type="button" className="fr-link" aria-expanded={help} onClick={() => setHelp(!help)}>
+              {t('shell.fr.server.how')}
+            </button>
+          </span>
+          <input
+            className={`set-in ${check && !check.ok && !(setup && key) ? 'bad' : ''}`}
+            autoFocus
+            type={url.includes('|') ? 'password' : 'text'}
+            value={url}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder={t('shell.fr.server.placeholder')}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              setKey(null);
+              onCheck(null);
+            }}
+          />
+        </label>
+      ) : null}
+      {own && help && !setup && !check?.ok ? (
         <div className="fr-help">
-          <span>{t('shell.fr.server.get')}</span>
+          <ol className="fr-steps-list">
+            <li>
+              <span>{t('shell.fr.server.guide1')}</span>
+              <a className="btn" href={DASHBOARD_SETTINGS} target="_blank" rel="noreferrer">
+                {t('shell.fr.server.openConvex')}
+              </a>
+            </li>
+            <li>{t('shell.fr.server.guide2')}</li>
+            <li>{t('shell.setup.step2')}</li>
+            <li>{t('shell.fr.server.guide4')}</li>
+          </ol>
+          <span>{t('shell.fr.server.urlInstead')}</span>
           <span>{t('shell.fr.server.selfHost')}</span>
         </div>
       ) : null}
-      {busy ? <Status kind="busy">{t('shell.fr.server.checking')}</Status> : check?.ok ? <Status kind="ok">{t(check.hasOwner ? 'shell.fr.server.connectedOwned' : 'shell.fr.server.connected', { host: new URL(check.url).host })}</Status> : check ? <Status kind="bad">{check.error}</Status> : null}
+      {settingUp ? null : busy ? <Status kind="busy">{t('shell.fr.server.checking')}</Status> : check?.ok ? <Status kind="ok">{t(check.hasOwner ? 'shell.fr.server.connectedOwned' : 'shell.fr.server.connected', { host: new URL(check.url).host })}</Status> : setup && key ? null : check ? <Status kind="bad">{check.error}</Status> : null}
       {setup ? (
         <DeploySetup
           url={deploymentUrl(url)}
+          initialKey={key ?? undefined}
+          onStart={() => sessionStorage.setItem(SET_UP, '1')}
+          onBusy={setSettingUp}
           onSignedIn={() => void signedIn()}
           onFound={(c) => {
             onCheck(c);
@@ -194,12 +304,48 @@ function Server({ check, onCheck, onNext, onSignedIn, back }: { check: ServerChe
           }}
         />
       ) : null}
-      <Foot back={back}>
-        {setup ? null : (
-          <button className="btn pri" type="submit" disabled={busy || !url.trim()}>
-            {check?.ok ? t('shell.continue') : busy ? t('shell.checking') : t('shell.connect')}
-          </button>
+      <Foot back={away ? undefined : back}>
+        {setup || (!own && !check?.ok) ? null : (
+          <>
+            <button className="btn pri" type="submit" disabled={busy || !url.trim()}>
+              {check?.ok ? t('shell.continue') : busy ? t('shell.checking') : t('shell.connect')}
+            </button>
+            {failed || check?.ok ? null : (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setOwn(false);
+                  onCheck(null);
+                }}
+              >
+                {t('shell.connect.instead')}
+              </button>
+            )}
+          </>
         )}
+      </Foot>
+    </form>
+  );
+}
+
+/** Where setup lands when yoji set the server up and signed in itself: the account step, already done. */
+function SetUpDone({ url, onNext }: { url: string; onNext: () => void }): ReactElement {
+  const t = useT();
+  return (
+    <form
+      className="fr-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onNext();
+      }}
+    >
+      <Head eyebrow={t('shell.fr.yourAccount')} title={t('shell.fr.setUp.title')} lead={t('shell.fr.setUp.lead')} />
+      <Status kind="ok">{t('shell.fr.setUp.on', { name: deploymentName(url) })}</Status>
+      <Foot>
+        <button className="btn pri" type="submit" autoFocus>
+          {t('shell.continue')}
+        </button>
       </Foot>
     </form>
   );
@@ -243,13 +389,9 @@ function Account({ server, onNext, back }: { server: Extract<ServerCheck, { ok: 
         void submit();
       }}
     >
-      <h1>{owned ? t('settings.devices.signIn') : t('settings.devices.create')}</h1>
-      <p className="fr-lead">{owned ? t('shell.fr.account.owned') : t('shell.fr.account.new')}</p>
-      {owned ? null : (
-        <div className="fr-row2">
-          <span className="fr-av face-init" aria-hidden="true">
-            {initials(name)}
-          </span>
+      <Head eyebrow={t('shell.fr.yourAccount')} title={owned ? t('settings.devices.signIn') : t('settings.devices.create')} lead={owned ? t('shell.fr.account.owned') : t('shell.fr.account.new')} />
+      <div className="fr-fields">
+        {owned ? null : (
           <label className="fr-field">
             <span>
               {t('settings.profile.name')}
@@ -257,18 +399,18 @@ function Account({ server, onNext, back }: { server: Extract<ServerCheck, { ok: 
             </span>
             <input className="set-in" autoFocus value={name} autoComplete="name" placeholder={t('settings.profile.yourName')} onChange={edit(setName)} />
           </label>
-        </div>
-      )}
-      {owned || server.claimNeedsCode ? (
-        <label className="fr-field">
-          <span>
-            {t('settings.devices.code')}
-            <em>{owned ? t('shell.fr.account.codeOwned') : t('shell.fr.account.claim')}</em>
-          </span>
-          <input className={`set-in ${error ? 'bad' : ''}`} autoFocus={owned} value={code} spellCheck={false} autoCapitalize="characters" autoComplete="one-time-code" placeholder={owned ? 'XXXX-XXXX' : t('shell.fr.account.claim')} onChange={edit(setCode)} />
-        </label>
-      ) : null}
-      {error ? <Status kind="bad">{error}</Status> : null}
+        )}
+        {owned || server.claimNeedsCode ? (
+          <label className="fr-field">
+            <span>
+              {t('settings.devices.code')}
+              <em>{owned ? t('shell.fr.account.codeOwned') : t('shell.fr.account.claim')}</em>
+            </span>
+            <input className={`set-in code ${error ? 'bad' : ''}`} autoFocus={owned} value={code} spellCheck={false} autoCapitalize="characters" autoComplete="one-time-code" placeholder={owned ? 'XXXX-XXXX' : t('shell.fr.account.claim')} onChange={edit(setCode)} />
+          </label>
+        ) : null}
+        {error ? <Status kind="bad">{error}</Status> : null}
+      </div>
       <Foot back={back}>
         <button className="btn pri" type="submit" disabled={!ready || busy}>
           {busy ? (owned ? t('settings.devices.signingIn') : t('settings.devices.creating')) : owned ? t('settings.devices.signIn') : t('settings.devices.createAccount')}
@@ -288,104 +430,6 @@ function Connected({ label }: { label?: string }): ReactElement {
   );
 }
 
-export function FirstAgent({ onNext }: { onNext: () => void }): ReactElement {
-  const connections = useAgentConnections(), source = useIntegrationsSource();
-  const [open, setOpen] = useState(false);
-  const capy = connections?.find((c) => c.kind === 'capy');
-  const t = useT();
-  return (
-    <>
-      <h1>{t('shell.fr.agent.title')}</h1>
-      <p className="fr-lead">{t('shell.fr.agent.lead')}</p>
-      <div className="fr-list">
-        <div className="fr-item">
-          <div className="fr-ih">
-            <span className="si-logo">
-              <ProviderMark provider="capy" size={20} />
-            </span>
-            <div className="st-rt">
-              <b>Capy</b>
-              <span>{t('shell.fr.agent.capy')}</span>
-            </div>
-            <div className="st-rc">
-              {capy ? (
-                <Connected />
-              ) : (
-                <button type="button" className="btn" aria-expanded={open} disabled={!source} onClick={() => setOpen(!open)}>
-                  {open ? t('settings.cancel') : t('shell.connect')}
-                </button>
-              )}
-            </div>
-          </div>
-          {open && !capy ? <CapyKeyForm onDone={() => setOpen(false)} /> : null}
-        </div>
-      </div>
-      <Foot>
-        {connections?.length ? (
-          <button type="button" className="btn pri" autoFocus onClick={onNext}>
-            {t('shell.continue')}
-          </button>
-        ) : (
-          <button type="button" className="btn" autoFocus onClick={onNext}>
-            {t('shell.skip')}
-          </button>
-        )}
-      </Foot>
-    </>
-  );
-}
-
-/** A Capy API key; the server checks it with Capy before the row turns green. */
-function CapyKeyForm({ onDone }: { onDone: () => void }): ReactElement {
-  const source = useIntegrationsSource();
-  const [key, setKey] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const ready = !!key.trim();
-  const t = useT();
-  const connect = () => {
-    if (!source || busy || !ready) return;
-    setBusy(true);
-    setError(null);
-    source.connectCapy(key).then(onDone, (e: unknown) => {
-      setBusy(false);
-      setError(integrationError(e));
-    });
-  };
-  return (
-    <div
-      className="fr-ib"
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
-        e.preventDefault();
-        connect();
-      }}
-    >
-      <div className="row2">
-        <input
-          className="st-in"
-          autoFocus
-          type="password"
-          value={key}
-          spellCheck={false}
-          autoComplete="off"
-          aria-label={t('shell.fr.agent.key')}
-          placeholder={t('shell.fr.agent.paste')}
-          onChange={(e) => {
-            setKey(e.target.value);
-            setError(null);
-          }}
-        />
-        <button type="button" className="btn pri" disabled={!source || busy || !ready} onClick={connect}>
-          {busy ? t('shell.checking') : t('shell.connect')}
-        </button>
-      </div>
-      <CapyKeyHelp />
-      {error ? <div className="err" role="alert">{error}</div> : <div className="note">{t('shell.fr.agent.note')}</div>}
-    </div>
-  );
-}
-
 const DAY: { id: Provider; line: Key }[] = [
   { id: 'google', line: 'shell.fr.day.google' },
   { id: 'slack', line: 'shell.fr.day.slack' },
@@ -393,6 +437,7 @@ const DAY: { id: Provider; line: Key }[] = [
 ];
 
 function YourDay({ back, onFinish }: { back?: () => void; onFinish: () => void }): ReactElement {
+  const cfg = useConfig();
   const { providers, connections, ready, source } = useIntegrations();
   const [pending, setPending] = useState<Provider | null>(null);
   const [help, setHelp] = useState<Provider | null>(null);
@@ -414,9 +459,8 @@ function YourDay({ back, onFinish }: { back?: () => void; onFinish: () => void }
   };
   const linked = connections.filter((c) => DAY.some((d) => d.id === c.provider));
   return (
-    <>
-      <h1>{t('shell.fr.day.title')}</h1>
-      <p className="fr-lead">{t('shell.fr.day.lead')}</p>
+    <div className="fr-form">
+      <Head eyebrow={t('shell.fr.yourDay')} title={t('shell.fr.day.title')} lead={t('shell.fr.day.lead')} />
       <div className="fr-list">
         {DAY.map((d) => {
           const p = PROVIDERS.find((x) => x.id === d.id)!, mine = linked.find((c) => c.provider === d.id);
@@ -424,7 +468,7 @@ function YourDay({ back, onFinish }: { back?: () => void; onFinish: () => void }
           return (
             <div key={d.id} className="fr-item">
               <div className="fr-ih">
-                <span className="si-logo">
+                <span className="fr-tile">
                   <ProviderGlyph provider={d.id} size={20} />
                 </span>
                 <div className="st-rt">
@@ -463,18 +507,18 @@ function YourDay({ back, onFinish }: { back?: () => void; onFinish: () => void }
           );
         })}
       </div>
+      {inElectron ? (
+        <div className="fr-login">
+          <span>{t('settings.launchAtLogin')}</span>
+          <Switch on={cfg?.launchAtLogin ?? false} label={t('settings.launchAtLogin')} onChange={(launchAtLogin) => void bridge.saveConfig({ launchAtLogin }).then(setConfig)} />
+        </div>
+      ) : null}
       <Foot back={back}>
-        {linked.length ? (
-          <button type="button" className="btn pri" autoFocus onClick={onFinish}>
-            {t('shell.finish')}
-          </button>
-        ) : (
-          <button type="button" className="btn" autoFocus onClick={onFinish}>
-            {t('shell.skip')}
-          </button>
-        )}
+        <button type="button" className="btn pri" autoFocus onClick={onFinish}>
+          {t('shell.fr.startUsing')}
+        </button>
       </Foot>
-    </>
+    </div>
   );
 }
 

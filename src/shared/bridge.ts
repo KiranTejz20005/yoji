@@ -14,6 +14,17 @@ export type Theme = 'system' | 'light' | 'dark';
 export type Welcome = 'flow' | 'checklist' | 'done';
 
 /** What the first-run flow learns from a deployment before anyone signs in: yoji is on it, and whether it has an owner. */
+/** What Connect with Convex (src/main/convexConnect.ts) is waiting on, as the window shows it. */
+export type ConnectStep =
+  | { phase: 'browser'; url: string; code: string }
+  | { phase: 'terms'; terms: string[] }
+  | { phase: 'team'; teams: { slug: string; name: string }[] }
+  | { phase: 'project'; team: string };
+/** The window's answer when Connect with Convex asks: the terms accepted or not, or the team picked. */
+export type ConnectAnswer = { accept: boolean } | { team: string };
+/** Where Connect with Convex left off: a deployment (with a key when yoji still has to be set up on it), why not, or cancelled. */
+export type ConnectResult = { url: string; key?: string } | { error: string } | { cancelled: true };
+
 export type ServerCheck = { ok: true; url: string; hasOwner: boolean; claimNeedsCode: boolean } | { ok: false; error: string; noYoji?: true };
 
 /**
@@ -167,6 +178,17 @@ export interface YojiBridge {
    * signed in, or why not.
    */
   setUpDeployment(input: { url: string; key: string }): Promise<string | null>;
+  /** The URL of the Convex Cloud deployment a deploy key is for, from Convex's API, or why not. The key isn't kept. */
+  deploymentForKey(key: string): Promise<{ url: string } | { error: string }>;
+  /**
+   * Signs in to Convex in the browser through the CLI this build carries and finds or makes the yoji project's deployment,
+   * answering it with a short-lived deploy key, or why not. Saves nothing; see src/main/convexConnect.ts.
+   */
+  connectConvex(): Promise<ConnectResult>;
+  /** Calls back as Connect with Convex waits on the browser, the terms, a team, or the project. */
+  onConnectStep(cb: (step: ConnectStep) => void): () => void;
+  answerConnect(answer: ConnectAnswer): Promise<void>;
+  cancelConnect(): Promise<void>;
   /** Calls back as each part of setUpDeployment starts. */
   onSetupStep(cb: (step: SetupStep) => void): () => void;
   /** Signs this Mac out of its yoji account. */

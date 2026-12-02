@@ -67,6 +67,11 @@ export function archiveCapyChatUndoable(source: IntegrationsSource, chat: CapyCh
   ]), ui);
 }
 
+/** Archives a plain model chat (plainChats.archive, through `archive`); undo brings it back as it was, since archiving changes nothing else. */
+export function archivePlainUndoable(chat: { title: string }, archive: (archived: boolean) => Promise<unknown>, ui: ArchiveUndoUi): Promise<void> {
+  return archiveUndoable(chat.title, () => archive(true), () => archive(false), ui);
+}
+
 /** How long E stays quiet on the row an archive just moved you to. */
 export const ARCHIVE_GUARD_MS = 600;
 

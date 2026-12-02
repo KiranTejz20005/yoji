@@ -20,10 +20,10 @@ import { AgentButton } from './AgentButton';
 import { Offline, useLoadState } from './Connection';
 import { AgentRow, ChatRow, DraftChatPane, SectionHead, MakeAgentDialog, StarterPane, StarterRow, type AgentDraft } from './AgentsBeta';
 import { PlainChatPane, plainOf } from './PlainChat';
-import { plainRead, useAgentModel, useModelStatus, usePlainChats } from '../../shared/agentClient';
+import { plainArchive, plainDelete, plainRead, plainRename, useAgentModel, useModelStatus, usePlainChats } from '../../shared/agentClient';
 import { chatMaker } from '../../shared/agentModels';
 import { useAgentConn } from './data';
-import { archivedChats, capyChatKey, panelChats, panelSections, panelTitle, plainChatState, plainWaiting, STARTER_AGENT, type CapyChat, type PanelChat } from '../../shared/agentsPanel';
+import { archivedChats, capyChatKey, panelChats, panelSections, panelTitle, plainChatState, plainChatUrl, plainKey, plainWaiting, STARTER_AGENT, type CapyChat, type PanelChat, type PlainPanelChat } from '../../shared/agentsPanel';
 import { ListRail } from './ListRail';
 import { useCapyChatsFrom } from '../../shared/integrations';
 import { clearCaptainFrom, syncError, integrationError, openExternal, prefetchCaptain, relativeTime, useAgentConnections, useCapyModels, useCaptains, useIntegrations, type IntegrationsSource } from './integrationsData';
@@ -43,10 +43,10 @@ import { Downloadable } from './download';
 import { canvasOriginal } from '../../shared/downloads';
 import { agentRows, shownRow } from '../../shared/shownRow';
 import { mediaFor, waitingLine, withoutFilesLine, type LocalMedia, type SendStatus } from '../../shared/outbox';
-import { archiveCaptainUndoable, archiveCapyChatUndoable, archiveChatUndoable, createArchiveGuard, neighbourOf, type ArchiveUndoUi } from '../../shared/archiveUndo';
+import { archiveCaptainUndoable, archiveCapyChatUndoable, archiveChatUndoable, archivePlainUndoable, createArchiveGuard, neighbourOf, type ArchiveUndoUi } from '../../shared/archiveUndo';
 import { ArchiveConfirm, archiveConfirm } from './ArchiveConfirm';
 import { ViewTabs, type ViewTab } from './ViewTabs';
-import { favoriteAction } from './favorites';
+import { favoriteAction, removeFavorite } from './favorites';
 import { trunc } from '../../shared/time';
 import './Inbox.css';
 import './Agents.css';
@@ -208,6 +208,30 @@ export function captainMenu(c: Captain, act: { pin: (c: Captain) => void; clear:
   ];
 }
 
+/** Whether a plain chat's row shows a dot or a failed badge, which is what its Mark as read clears. */
+const plainWaitingRow = (c: PlainPanelChat): boolean => {
+  const s = plainChatState(c);
+  return s.unread || s.state === 'needs';
+};
+
+/**
+ * A plain chat row's right-click menu, which its ··· button and a two-finger click open too: Rename, Mark as read or
+ * unread (once it has a reply), Archive, Copy link, then Add to Favorites as every conversation's menu ends, and last
+ * Delete, the one thing there that can't be undone. The keys are the ones that do the same on the shown chat.
+ */
+export function plainChatMenu(c: PlainPanelChat, act: { rename: (c: PlainPanelChat) => void; read: (c: PlainPanelChat) => void; archive: (c: PlainPanelChat) => void; remove: (c: PlainPanelChat) => void }): Action[][] {
+  return [
+    [
+      { label: tr('agents.list.rename'), icon: I.pencil, keys: ['R'], run: () => act.rename(c) },
+      ...(c.repliedAt ? [{ label: tr(plainWaitingRow(c) ? 'agents.list.markRead' : 'agents.list.markUnread'), icon: unreadIcon, keys: ['U'], run: () => act.read(c) }] : []),
+      { label: tr(c.archived ? 'agents.list.unarchive' : 'agents.list.archive'), icon: archiveIcon, keys: ['E'], run: () => act.archive(c) },
+    ],
+    [{ label: tr('agents.list.copyLink'), icon: I.link, keys: ['L'], run: () => copyChatLink(c.title, plainChatUrl(c._id)) }],
+    [favoriteAction(plainKey(c._id))],
+    [{ label: tr('agents.list.delete'), icon: I.trash, keys: [], danger: true, run: () => act.remove(c) }],
+  ];
+}
+
 /** The keys that act on the shown Captain, as its right-click menu lists them. */
 export function captainKeys(c: Captain, act: { pin: (c: Captain) => void; clear: (c: Captain) => void; answer: (c: Captain) => void; open: () => void; copy: () => void }): Record<string, () => void> {
   return {
@@ -276,6 +300,8 @@ export function Agents(): ReactElement {
   const { connections } = useIntegrations();
   const [view, setViewState] = useState<AgentsView>(last.view);
   const [menu, setMenu] = useState<{ x: number; y: number; key: string; top: number } | null>(null);
+  /** The plain chat whose row title is a field, from its menu's Rename or R. */
+  const [renaming, setRenaming] = useState<string | null>(null);
   const guard = useRef(createArchiveGuard());
   useEffect(() => archiveConfirm.cancel, []);
   const { agentFocus: focus, agentChat: selected, agentShown, agentLast } = useUI(), paneLive = usePaneLive();
@@ -295,6 +321,8 @@ export function Agents(): ReactElement {
   useEffect(() => {
     if (!focus) return;
     if (focus.startsWith('capy:') || focus.startsWith('plain:')) {
+      const plain = plainChats?.find((c) => plainKey(c._id) === focus);
+      if (plain) setViewState((last.view = plain.archived ? 'archived' : 'active'));
       setSelected(focus);
       return void setUI({ agentFocus: null });
     }
@@ -335,7 +363,7 @@ export function Agents(): ReactElement {
    * The Archived view: archived agents, then every archived chat newest first, from the same reads as the live list
    * (agents:list, capyChats:list; archivedChats).
    */
-  const gonePanel = archivedChats(shownArchived, capyChats ?? []);
+  const gonePanel = archivedChats(shownArchived, capyChats ?? [], plainChats ?? []);
   const { order, rows: listed } = agentRows(sections, clearedCaps, gonePanel, view === 'archived');
   const rows = [...listed, ...(draft ? ['new:chat'] : []), ...(started && !listed.includes(started) ? [started] : [])];
   const key = shownRow(selected, ready && (captains || captainsError) && capyChats ? rows : null, agentShown, order);
@@ -411,12 +439,20 @@ export function Agents(): ReactElement {
   }, [current, source, chosen]);
   /**
    * A plain chat you picked is marked read while you're looking at it (this window focused, Agents on screen): opening it
-   * clears its dot or failed badge, and a reply that finishes while you watch never shows as unread or notifies.
+   * clears its dot or failed badge, and a reply that finishes while you watch never shows as unread or notifies. Each
+   * reply is marked once per pick, so Mark as unread on the chat you're in keeps it unread until you pick it again.
    */
   const plainShown = plainId && key === selected && paneLive ? (plainChats ?? []).find((c) => c._id === plainId) : undefined;
+  const plainSeen = useRef<string | null>(null);
+  useEffect(() => void (plainSeen.current = null), [selected]);
   useEffect(() => {
     if (!plainShown || !agentConn) return;
-    const mark = () => document.hasFocus() && plainWaiting(plainShown) && void plainRead(agentConn, plainShown._id).catch(fail);
+    const mark = () => {
+      const reply = `${plainShown._id}:${plainShown.repliedAt}`;
+      if (!document.hasFocus() || !plainWaiting(plainShown) || plainSeen.current === reply) return;
+      plainSeen.current = reply;
+      void plainRead(agentConn, plainShown._id).catch(fail);
+    };
     mark();
     window.addEventListener('focus', mark);
     return () => window.removeEventListener('focus', mark);
@@ -451,6 +487,33 @@ export function Agents(): ReactElement {
     } });
   };
   const readAll = () => source && chats.filter(unseen).forEach((c) => void source.reviewChat(c.ref).catch(fail));
+  const togglePlainRead = (c: PlainPanelChat) => agentConn && void plainRead(agentConn, c._id, plainWaitingRow(c)).catch(fail);
+  /** Archives a plain chat, asking first and undoably like any archive; bringing it back from Archived doesn't ask. */
+  const archivePlain = (c: PlainPanelChat) => {
+    if (!agentConn) return;
+    if (c.archived) return void plainArchive(agentConn, c._id, false).catch(fail);
+    const k = plainKey(c._id);
+    archiveConfirm.ask({ key: k, name: c.title, run: () => {
+      leave(k);
+      void archivePlainUndoable(c, (on) => plainArchive(agentConn, c._id, on), archiveUi);
+    } });
+  };
+  /** Deletes a plain chat for good once you've said yes in the same ask, and takes it out of Favorites. */
+  const deletePlain = (c: PlainPanelChat) => {
+    if (!agentConn) return;
+    const k = plainKey(c._id);
+    archiveConfirm.ask({ key: k, name: c.title, verb: 'delete', run: () => {
+      leave(k);
+      removeFavorite(k);
+      void plainDelete(agentConn, c._id).then(() => toast(t('agents.list.deleted', { name: trunc(c.title, 40) }), false, 'success'), fail);
+    } });
+  };
+  const renamePlain = (c: PlainPanelChat) => (title: string | null) => {
+    setRenaming(null);
+    const name = title?.replace(/\s+/g, ' ').trim();
+    if (agentConn && name && name !== c.title) void plainRename(agentConn, c._id, name).catch(fail);
+  };
+
   const chatActions = (chat: Chat): Action[] => [
     { label: t(chat.pinnedAt ? 'agents.list.unpin' : 'agents.list.pin'), icon: I.pin, keys: ['P'], run: () => pin(chat) },
     { label: t(unseen(chat) ? 'agents.list.markRead' : 'agents.list.markUnread'), icon: unreadIcon, keys: ['U'], run: () => toggleRead(chat) },
@@ -466,7 +529,7 @@ export function Agents(): ReactElement {
     if (c.canvas) return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} sub={c.canvas.chatNo ? t('agents.list.chatNo', { number: c.canvas.chatNo }) : undefined} at={c.canvas.at} pinnedAt={c.canvas.pinnedAt} unread={c.canvas.unread} needs={c.canvas.state === 'needs'} source={CANVAS} badge={<ChatBadge chat={c.canvas} />} line={c.canvas.line} dim={dim} onPin={() => pin(c.canvas!)} />;
     if (c.plain) {
       const state = plainChatState(c.plain);
-      return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} at={c.plain.updatedAt} unread={state.unread} needs={state.state === 'needs'} source="model" company={chatMaker(modelStatus, modelPick, c.plain.model, catalog)} badge={<ChatBadge chat={state} />} line={state.state === 'working' ? t('agents.list.working') : c.plain.line} dim={dim} />;
+      return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} at={c.plain.updatedAt} unread={state.unread} needs={state.state === 'needs'} source="model" company={chatMaker(modelStatus, modelPick, c.plain.model, catalog)} badge={<ChatBadge chat={state} />} line={state.state === 'working' ? t('agents.list.working') : c.plain.line} dim={dim} rename={renaming === c.key ? renamePlain(c.plain) : undefined} />;
     }
     if (c.capy) return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} at={c.capy.lastActivityAt} pinnedAt={c.capy.pinnedAt} unread={c.capy.unread} needs={c.capy.needsYou} source="capy" line={c.capy.line} dim={dim} onPin={dim ? undefined : () => pinCapyChat(c.capy!)} read={() => prefetchCaptain(source, c.capy!.id)} />;
     return null;
@@ -475,6 +538,7 @@ export function Agents(): ReactElement {
   const menuChat = menu ? [...chats, ...archived].find((c) => c.key === menu.key) : undefined;
   const menuCaptain = menu?.key.startsWith('capy:') ? captains?.find((c) => `capy:${c.id}` === menu.key) : undefined;
   const menuCapyChat = menu?.key.startsWith('capychat:') ? capyChats?.find((c) => capyChatKey(c) === menu.key) : undefined;
+  const menuPlain = menu?.key.startsWith('plain:') ? plainChats?.find((c) => plainKey(c._id) === menu.key) : undefined;
   const archiveItem = (archived: boolean | undefined, run: () => void): Action => ({ label: t(archived ? 'agents.list.unarchive' : 'agents.list.archive'), icon: archiveIcon, keys: ['E'], run });
   const capyChatMenu = (c: CapyChat): Action[][] => [
     [...(c.archived ? [] : [{ label: t(c.pinnedAt ? 'agents.list.unpin' : 'agents.list.pin'), icon: I.pin, keys: ['P'], run: () => pinCapyChat(c) }]), archiveItem(c.archived, () => archiveCapy(c))],
@@ -486,7 +550,7 @@ export function Agents(): ReactElement {
   });
   const rowSections = !menu ? null : menuCaptain ? captainMenu(menuCaptain, { pin: pinCaptain, clear: clearCaptain, answer: answerCaptain }) : menuChat ? [chatActions(menuChat).slice(0, 4), chatActions(menuChat).slice(4)] : menuCapyChat ? capyChatMenu(menuCapyChat) : null;
   /** Every conversation's menu ends with Add to Favorites (or Remove from Favorites), in a section of its own, apart from its pin. */
-  const menuSections = menu && rowSections ? [...rowSections, [favoriteAction(menu.key)]] : rowSections;
+  const menuSections = menuPlain ? plainChatMenu(menuPlain, { rename: (c) => setRenaming(plainKey(c._id)), read: togglePlainRead, archive: archivePlain, remove: deletePlain }) : menu && rowSections ? [...rowSections, [favoriteAction(menu.key)]] : rowSections;
 
   useEffect(() => {
     if (!paneLive) return;
@@ -508,6 +572,15 @@ export function Agents(): ReactElement {
           ...(capyChat.archived ? {} : { p: () => pinCapyChat(capyChat) }),
           o: () => openExternal(captainUrl(capyChat.id)),
           l: () => copyChatLink(capyChat.title, captainUrl(capyChat.id)),
+        });
+      }
+      const plainRow = plainId ? plainChats?.find((c) => c._id === plainId) : undefined;
+      if (plainRow) {
+        Object.assign(byKey, {
+          e: () => archivePlain(plainRow),
+          ...(plainRow.repliedAt ? { u: () => togglePlainRead(plainRow) } : {}),
+          r: () => setRenaming(plainKey(plainRow._id)),
+          l: () => copyChatLink(plainRow.title, plainChatUrl(plainRow._id)),
         });
       }
       if (current && source) {

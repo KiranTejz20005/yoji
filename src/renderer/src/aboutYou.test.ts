@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../convex/account';
 
 // First run's About you step, after the device signs in: the owner's name and email, saved on the deployment
-// through account.setDetails. The email is recommended, checked before it's sent, and Skip saves nothing.
+// through account.setDetails. The email is recommended, checked before it's sent, and Not now saves nothing.
 
 const live = vi.hoisted(() => ({ me: undefined as Me | undefined, mutation: vi.fn(async (_ref: unknown, _args: unknown) => null) }));
 vi.mock('./layers/SettingsDevices', async (original) => ({ ...(await original<typeof import('./layers/SettingsDevices')>()), useLive: () => ({ data: live.me }) }));
@@ -41,11 +41,11 @@ const press = (label: string) => act(async () => [...host.querySelectorAll('butt
 const sent = () => live.mutation.mock.calls.map(([, args]) => args);
 
 describe('first run › About you', () => {
-  it('asks for a name and an email, the email recommended, with Skip and Continue', () => {
+  it('asks for a name and an email, the email recommended, with Continue and Not now', () => {
     render();
     expect(host.querySelector('h1')?.textContent).toBe('Your name and email');
     expect([...host.querySelectorAll('.fr-field > span')].map((s) => s.textContent)).toEqual(['Name', 'EmailRecommended']);
-    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Skip for now', 'Continue']);
+    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Continue', 'Not now']);
     expect(host.textContent).not.toMatch(/[–—]/);
   });
 
@@ -87,11 +87,11 @@ describe('first run › About you', () => {
     expect(onNext).toHaveBeenCalledTimes(1);
   });
 
-  it('Skip moves on and saves nothing, even with something typed', async () => {
+  it('Not now moves on and saves nothing, even with something typed', async () => {
     render();
     type(field('name'), 'Mara Quinn');
     type(field('email'), 'not an email');
-    await press('Skip for now');
+    await press('Not now');
     expect(sent()).toEqual([]);
     expect(onNext).toHaveBeenCalledTimes(1);
   });

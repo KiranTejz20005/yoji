@@ -110,6 +110,8 @@ export const agentTables = {
     readAt: v.optional(v.number()),
     /** A plain chat: the doneAt of the newest reply a notification went out for (push.ts, src/main/notify.ts), so each reply notifies once. */
     notifiedAt: v.optional(v.number()),
+    /** A plain chat you archived: Agents › Archived lists it until you restore it or send in it again. */
+    archivedAt: v.optional(v.number()),
   }).index('by_updated', ['updatedAt']),
   agentMessages: defineTable({
     chatId: v.id('agentChats'),

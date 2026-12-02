@@ -4,7 +4,7 @@ The Agents tab shows chats with external agents next to your tasks, calendar and
 
 ## What you can connect
 
-Capy is the one agent you can connect. Connect it in Settings → Agents, or in the Agents step of first run. yoji stores its key encrypted in the deployment, so connecting needs no redeploy.
+Capy is the one agent you can connect, and it's optional: only Captains need it. First run doesn't ask for it. The first time you open Agents, the starter Captain explains what Capy is and connects it in place, and Settings → Agents does the same. yoji stores its key encrypted in the deployment, so connecting needs no redeploy.
 
 ### Capy Captains
 
@@ -12,8 +12,8 @@ yoji lists your [Capy](https://capy.ai) Captains, their crews and their chats. I
 
 To connect Capy:
 
-1. In Capy, open Settings → API and create an API key for yourself. Captains are per person, so the key must act as you, not as a service user.
-2. In yoji, open Settings → Agents, paste the key under Capy and press Connect. yoji checks it with Capy and stores it encrypted.
+1. In Capy, open Settings → API and create an API key for yourself. Captains are per person, so the key must act as you, not as a service user. The starter Captain in Agents and Settings → Agents both have a button that opens that page.
+2. In yoji, paste the key into the starter Captain in Agents, or under Capy in Settings → Agents, and press Connect. yoji checks it with Capy before saving it and stores it encrypted. If Capy turns it down, yoji says why next to the field: a key that was revoked, expired or copied only in part, something that isn't a Capy key (those start with `capy_`), or Capy not answering, in which case nothing is saved.
 3. Open the Agents tab. Your Captains appear within a few minutes.
 
 `CAPY_API_URL` points yoji at a Capy API other than `https://api.capy.ai/api/v1`. Most people never set it.

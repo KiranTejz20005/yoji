@@ -23,7 +23,7 @@ import { idOf } from '../../shared/types';
 import { isTaskKey } from '../../shared/selection';
 import { relativeTime } from '../../shared/integrations';
 import type { Model } from '../../shared/model';
-import { openAgents, openProject, revealTask } from './actions';
+import { openAgents, openInboxItem, openProject, revealTask } from './actions';
 import { AgentMark, Mark } from './AgentMark';
 import { useAutoGrow } from './autoGrow';
 import { agentToggled, bindAgentDismiss, panelFocus } from './agentDismiss';
@@ -125,7 +125,7 @@ const stacked = new Set<string>();
 
 function openLine(kind: 'task' | 'project' | 'item' | 'url', id: string): void {
   if (kind === 'url') return openExternal(id);
-  if (kind === 'item') return setUI({ page: 'inbox', inboxFocus: id });
+  if (kind === 'item') return openInboxItem(id);
   if (kind === 'project') return openProject(id);
   const t = getModel().task(id);
   if (t) revealTask(t);
@@ -314,7 +314,8 @@ function Card({ conn, message, card }: { conn: AgentConn; message: AgentMessage;
   const place = () => {
     if (!draft?.item) return;
     offerDraft(draftKey({ _id: draft.item }), draft.text);
-    setUI({ page: 'inbox', inboxFocus: draft.item, agent: false });
+    openInboxItem(draft.item);
+    setUI({ agent: false });
     toast(t('agents.change.inReplyBox'), false, 'success');
   };
   const sendSlack = () => void run(async () => {

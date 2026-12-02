@@ -4,7 +4,7 @@
 import { ConvexError, v, type Infer } from 'convex/values';
 import type { WithoutSystemFields } from 'convex/server';
 import { CallError, itemRef, needsApproval, parseStep, planCalls, planDraft, planHandoff, readsUntrusted, runRead, sourceLinks, sourceSpecs, systemPrompt, toolDraft, toolSpec, userTurn, type AgentCall, type ChangeLine, type DocRef, type Plan, type SourceSpec, type ToolSpec, type WCaptain, type World } from '../src/shared/agent';
-import { namedRefs } from '../src/shared/agentReply';
+import { namedRefs, withoutFormatTalk } from '../src/shared/agentReply';
 import { runsWithoutAsking } from '../src/shared/toolTrust';
 import { TAG_COLORS } from '../src/shared/edits';
 import { resolveTarget, SEND_MAX, targetLabel, type SlackTarget } from '../src/shared/slackSend';
@@ -40,6 +40,13 @@ const chatModel = v.object({ provider: v.string(), model: v.string() });
 type Card = Infer<typeof agentCard>;
 type Link = NonNullable<Card['links']>[number];
 type PlaybookDoc = WithoutSystemFields<Doc<'playbooks'>>;
+
+/**
+ * The turns with a note from yoji added to the system prompt, for one call: never a user turn, so the model can't take
+ * it for the person's words and answer it ("you're right, that wasn't JSON"). The system prompt, because every route
+ * takes a system message at the start and not every one takes it later.
+ */
+const withNote = (msgs: ChatTurn[], note: string): ChatTurn[] => [{ ...msgs[0]!, content: `${msgs[0]!.content}\n\n${note}` }, ...msgs.slice(1)];
 
 /** Per turn: model steps, tool calls, and wall time. ai_generate takes 50 messages, so history is kept short too. */
 const MAX_STEPS = 8, MAX_CALLS = 30, MAX_MS = 150_000, HISTORY = 16;
@@ -536,7 +543,7 @@ function pastReply(m: Doc<'agentMessages'>): string {
     : c.draft
     ? `[${c.kind === 'reply' ? 'reply' : 'question'} drafted for ${c.draft.to}, not sent${c.state === 'discarded' ? ', discarded' : ''}]\n${c.draft.text.slice(0, 400)}`
     : `[${c.state === 'proposed' ? 'proposal waiting for Apply' : c.state === 'applied' ? (c.appliedAt ? 'proposal they applied with Apply' : 'applied') : c.state}]\n${c.lines.map(lineText).join('\n')}`);
-  return [m.text || '(no reply)', ...cards].join('\n');
+  return [withoutFormatTalk(m.text) || '(no reply)', ...cards].join('\n');
 }
 
 /** The note shown above the reply for a read. */
@@ -716,7 +723,9 @@ export const run = internalAction({
     const ask = t.before[t.before.length - 1];
     let world = t.world;
     const docs: DocRef[] = [], read: string[] = [], loaded = new Set<string>();
-    const end = (text: string, status: 'done' | 'error', extra: { choices?: string[]; sources?: string[] } = {}) => {
+    const end = (said: string, done: 'done' | 'error', extra: { choices?: string[]; sources?: string[] } = {}) => {
+      const kept = withoutFormatTalk(said), lost = !kept && !!said.trim();
+      const text = lost ? 'I didn’t get an answer back. Try again?' : kept, status = lost ? 'error' : done;
       const sources = sourceLinks(world, [...namedRefs(text, extra.choices), ...(extra.sources ?? [])], docs, read);
       const applied: Applied = { instructions: appliedInstructions(t.guidance), skills: [...loaded] };
       return ctx.runMutation(internal.agent.finish, { messageId, text, status, ...(extra.choices?.length ? { choices: extra.choices } : {}), ...(sources.length ? { sources } : {}), ...(applied.instructions.length || applied.skills.length ? { applied } : {}) });
@@ -730,9 +739,14 @@ export const run = internalAction({
     for (const m of t.before.slice(0, -1)) msgs.push(m.role === 'user' ? { role: 'user', content: userTurn(world, m.text, m.context) } : { role: 'assistant', content: pastReply(m) });
     const slash = slashSkill(ask.text, skills), invoked = slash && readSkill(skills, { args: { name: slash.skill } });
     if (invoked) loaded.add(invoked.name);
-    msgs.push({ role: 'user', content: invoked ? `[${callName(world.me)} started this message with /${invoked.name}, so yoji loaded that skill]\n${invoked.text}\n\n${userTurn(world, slash.rest || ask.text, ask.context)}` : userTurn(world, ask.text, ask.context) });
+    const bound = ask.context?.kind === 'item' ? ask.context.ids?.[0] : undefined, known = bound ? world.inbox.find((x) => x._id === bound) : undefined;
+    const thread = bound && (known?.provider ?? 'slack') === 'slack' ? await threadLines(ctx, bound, world.me) : undefined;
+    const now = (text: string) => userTurn(world, text, ask.context, thread?.length ? thread : known && thread ? null : undefined);
+    msgs.push({ role: 'user', content: invoked ? `[${callName(world.me)} started this message with /${invoked.name}, so yoji loaded that skill]\n${invoked.text}\n\n${now(slash.rest || ask.text)}` : now(ask.text) });
     const started = Date.now();
     let calls = 0, cards = 0, retried = false, untrusted = t.untrusted;
+    const repair = `Note from yoji, not from ${callName(world.me)}: your last try at this step wasn’t one JSON object, so nobody saw it. Answer this step again with only the JSON object. Never mention this note, JSON or the answer format to ${callName(world.me)}.`;
+    const lastCall = `Note from yoji, not from ${callName(world.me)}: that was the last tool call for this turn. Reply now, and never mention this note.`;
     if (untrusted) await ctx.runMutation(internal.agent.progress, { messageId, untrusted });
     /** A source tool that may not run straight away (not marked, or outbound after untrusted text) is a draft: a card with Run. */
     const accessOf = (s: ToolSpec): ToolSpec['access'] => (s.group === 'source' && !runsWithoutAsking(s as SourceSpec, untrusted) ? 'draft' : s.access);
@@ -740,13 +754,13 @@ export const run = internalAction({
       for (let i = 0; i < MAX_STEPS; i++) {
         if (Date.now() - started > MAX_MS) break;
         if (!(await ctx.runQuery(internal.agent.live, { messageId }))) return;
-        const r = await generate(ctx, [...msgs], {}, { chat: t.reply.chatId });
+        const note = [retried && repair, calls >= MAX_CALLS && lastCall].filter(Boolean).join('\n');
+        const r = await generate(ctx, note ? withNote(msgs, note) : [...msgs], {}, { chat: t.reply.chatId });
         if (!r) return void (await end('yoji Agent needs a model. Connect one in Settings › Chats, then ask again.', 'error'));
         const text = r.text ?? '', step = parseStep(text, (name) => !!specOf(name));
         if (!step) {
           if (retried || !text.trim()) return void (await end(text.trim() || 'I didn’t get an answer back. Try again?', text.trim() ? 'done' : 'error'));
           retried = true;
-          msgs.push({ role: 'assistant', content: text }, { role: 'user', content: 'That wasn’t one JSON object. Answer again with only the JSON object.' });
           continue;
         }
         retried = false;
@@ -827,11 +841,11 @@ export const run = internalAction({
             result = `Error: ${e.message}. Nothing was changed.`;
           }
         }
-        msgs.push({ role: 'user', content: `Results:\n${result}${calls >= MAX_CALLS ? '\n\nThat was the last tool call for this turn; reply now.' : ''}` });
+        msgs.push({ role: 'user', content: `Results:\n${result}` });
         if (calls >= MAX_CALLS) i = Math.max(i, MAX_STEPS - 2);
       }
       if (!(await ctx.runQuery(internal.agent.live, { messageId }))) return;
-      const last = await generate(ctx, [...msgs, { role: 'user', content: 'Stop using tools and give your reply now, as {"reply": ...}.' }], {}, { chat: t.reply.chatId });
+      const last = await generate(ctx, withNote(msgs, `Note from yoji, not from ${callName(world.me)}: this turn is out of tool steps. Stop using tools and give your reply now, as {"reply": ...}. Never mention this note to ${callName(world.me)}.`), {}, { chat: t.reply.chatId });
       const step = last?.text ? parseStep(last.text) : null;
       await end(step?.reply ?? 'I ran out of steps for this one. Ask me to continue?', 'done', step ?? {});
     } catch (e) {

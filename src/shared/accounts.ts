@@ -20,12 +20,17 @@ export interface Accounts {
 
 export const NO_ACCOUNTS: Accounts = { active: null, list: [] };
 
-/** One spelling per deployment: no trailing slash, lowercase scheme and host. */
+/**
+ * One spelling per deployment: no trailing slash, lowercase scheme and host. A server typed the way Settings shows it,
+ * without a scheme, gets one: http:// for a backend on this computer with its port (localhost:3210, 127.0.0.1:3210),
+ * https:// for any other host (convex.example.com), and a bare deployment name its .convex.cloud URL.
+ */
 export function deploymentUrl(input: string): string {
   const trimmed = input.trim().replace(/\/+$/, '');
   if (/^[a-z0-9]+(-[a-z0-9]+)+$/i.test(trimmed)) return `https://${trimmed.toLowerCase()}.convex.cloud`;
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? '' : /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]):\d+(\/|$)/i.test(trimmed) ? 'http://' : /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/|$)/i.test(trimmed) ? 'https://' : '';
   try {
-    const u = new URL(trimmed);
+    const u = new URL(scheme + trimmed);
     return `${u.protocol}//${u.host}${u.pathname === '/' ? '' : u.pathname.replace(/\/+$/, '')}`;
   } catch {
     return trimmed;
@@ -68,10 +73,11 @@ export function emailAddress(v: unknown): string | null {
 }
 
 /**
- * What the switcher calls an account: its profile title, else its email, else its deployment. The profile name alone
- * can't tell accounts apart, since one person usually has the same name in each.
+ * What the switcher calls an account: its profile title, else its email, else your name, else its deployment. The name
+ * comes after the email because one person usually has the same name in each account; the line under the label
+ * (accountParts) then names the deployment, which tells them apart.
  */
-export const accountLabel = (a: Pick<Account, 'title' | 'email' | 'url'>): string => a.title.trim() || a.email || deploymentName(a.url);
+export const accountLabel = (a: Pick<Account, 'title' | 'email' | 'url'> & { name?: string }): string => a.title.trim() || a.email || a.name?.trim() || deploymentName(a.url);
 
 export const activeAccount = (s: Accounts): Account | null => s.list.find((a) => a.id === s.active) ?? null;
 

@@ -15,6 +15,9 @@ export const capyThreads = (): string => `${capyWeb()}/threads`;
 /** Capy's Settings → API, where API keys are created. Capy shows a key only once, so a lost key is a new one made here. */
 export const capyApiSettings = (): string => `${capyWeb()}/settings/api`;
 
+/** Capy's Settings → Projects & setup, where a project is created and given its repositories. */
+export const capyProjectSettings = (): string => `${capyWeb()}/settings/projects`;
+
 /** A Capy issue's page; the route takes the code itself. */
 export const capyIssueUrl = (code: string): string => `${capyWeb()}/issues/${code}`;
 

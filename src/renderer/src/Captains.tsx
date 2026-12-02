@@ -204,6 +204,32 @@ export function RowPin({ pinned, onPin }: { pinned: boolean; onPin: () => void }
   );
 }
 
+/**
+ * A row's ··· button, shown on hover at the end of its first line like its pin: it opens the row's right-click menu (the
+ * one a two-finger click opens too) under itself, so the menu is there without a right button. It sits ahead of the
+ * row's text, so the row's own line stays quiet.
+ */
+export function RowMore({ onMenu }: { onMenu: (x: number, y: number, top: number) => void }): ReactElement {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className="ag-more"
+      title={t('agents.list.more')}
+      aria-label={t('agents.list.more')}
+      aria-haspopup="menu"
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        const b = e.currentTarget.getBoundingClientRect(), row = e.currentTarget.closest<HTMLElement>('[data-flip]');
+        onMenu(b.left, b.bottom + 4, row?.offsetTop ?? 0);
+      }}
+    >
+      {I.dots}
+    </button>
+  );
+}
+
 /** An archived Captain in the Agents list, with its status word in grey under its name, as the panel's agent rows show it. Right-click opens its menu without picking or outlining it, so the pane stays where it is. */
 export function CaptainRow({ c, on, tab = on, menu = false, now, onPick, onMenu, onPin }: { c: Captain; on: boolean; tab?: boolean; menu?: boolean; now: number; onPick: () => void; onMenu: (x: number, y: number, top: number) => void; onPin?: () => void }): ReactElement {
   const t = useT();
@@ -221,6 +247,7 @@ export function CaptainRow({ c, on, tab = on, menu = false, now, onPick, onMenu,
         onMenu(e.clientX, e.clientY, e.currentTarget.offsetTop);
       }}
     >
+      <RowMore onMenu={onMenu} />
       <i className="ibx-dot" aria-label={waiting(c) ? t('agents.captain.needsYou') : undefined} />
       <CaptainFace c={c} />
       <div className="ibx-rt">

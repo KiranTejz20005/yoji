@@ -90,7 +90,7 @@ export function loadSettings(): void {
   try {
     stored = { ...DEFAULTS, ...(JSON.parse(readFileSync(file(), 'utf8')) as Partial<Stored>) };
   } catch {
-    stored = { ...DEFAULTS };
+    stored = { ...DEFAULTS, launchAtLogin: false };
     firstRun = true;
   }
   dropLegacyKey();

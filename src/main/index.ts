@@ -7,7 +7,7 @@ import { request as httpsRequest } from 'node:https';
 import { join } from 'node:path';
 import { showAcknowledgements } from './acknowledgements';
 import { fileOpener, isMarkdownFile, OpenedFiles, readMarkdown, saveMarkdown, watchMarkdown } from './markdownFiles';
-import type { ConfigState, FlightRoom, NavEvent, SignInResult, YojiConfig } from '../shared/bridge';
+import type { ConfigState, ConnectAnswer, FlightRoom, NavEvent, SignInResult, YojiConfig } from '../shared/bridge';
 import { trayState, type TrayIcon } from '../shared/menubar';
 import { chatKey } from '../shared/agents';
 import { canvasChatRef } from '../shared/canvasLink';
@@ -23,17 +23,18 @@ function applyLanguage(pref: LanguagePref = 'system'): void {
 }
 import { connectData, currentModel, dataClient } from './data';
 import { account, authToken, cancelSignIn, checkServer, finishSignIn, forgetSession, loadSession, onSessionChange, sessionUnreadable, signIn, signOut } from './session';
-import { setUpDeployment } from './deploySetup';
+import { answerConnect, cancelConnect, connectConvex } from './convexConnect';
+import { deploymentForKey, setUpDeployment } from './deploySetup';
 import { pairDevice } from './pairing';
 import { handledSet } from '../shared/attention';
 import type { Counts, InboxItem } from '../shared/integrations';
 import { dismissHandled, notifyInbox, notifyPlain, notifySignIns, scheduleNotifications } from './notify';
-import type { PlainPanelChat } from '../shared/agentsPanel';
+import { plainChatOf, plainKey, type PlainPanelChat } from '../shared/agentsPanel';
 import { notifyOff as readNotifyOff, type NotifySource } from '../shared/notifySources';
 import { hideWindow } from './fullscreen';
 import { holdPages, pagesReach, registerAppScheme, serveApp } from './appProtocol';
 import { copyFileStorage } from './fileStorage';
-import { devServer, devToolsAllowed, guardWindows, ipcHandle, ipcOn, isAppFrame, refuseDebugSwitches, uploadAllowed } from './guard';
+import { devServer, devToolsAllowed, guardWindows, ipcHandle, ipcOn, isAppFrame, openExternal, refuseDebugSwitches, uploadAllowed } from './guard';
 import { setAutostart } from './autostart';
 import { registerShortcut } from './shortcut';
 import { badgeImage, pieIcon, quietImage, tintedGlyph } from './trayIcon';
@@ -391,6 +392,20 @@ ipcHandle('auth:finish', () => {
 });
 ipcHandle('auth:cancel', () => cancelSignIn());
 ipcHandle('auth:checkServer', (_e, url: string) => checkServer(String(url ?? '')));
+ipcHandle('connect:start', (e) => {
+  e.sender.once('destroyed', cancelConnect);
+  return connectConvex(
+    (step) => {
+      if (!e.sender.isDestroyed()) e.sender.send('connect:step', step);
+    },
+    (url) => openExternal(url),
+  ).finally(() => {
+    if (!e.sender.isDestroyed()) e.sender.off('destroyed', cancelConnect);
+  });
+});
+ipcHandle('connect:answer', (_e, answer: ConnectAnswer) => answerConnect(answer));
+ipcHandle('connect:cancel', () => cancelConnect());
+ipcHandle('setup:keyDeployment', (_e, key: string) => deploymentForKey(String(key ?? '')));
 ipcHandle('setup:deploy', (e, input: { url: string; key: string }) =>
   setUpDeployment({ url: String(input?.url ?? ''), key: String(input?.key ?? '') }, (step) => {
     if (!e.sender.isDestroyed()) e.sender.send('setup:step', step);
@@ -527,11 +542,15 @@ app.on('open-file', (e, path) => {
   files.open(path);
 });
 
-/** yoji://<agent>?board=…&chat=… from outside the app opens that agent chat in a new tab. Answers whether it was one. */
+/**
+ * yoji://<agent>?board=…&chat=… from outside the app opens that agent chat in a new tab, and yoji://agents/plain/<id>
+ * (a plain chat's Copy link) that plain chat. Answers whether it was one.
+ */
 function openLink(url: string): boolean {
-  const ref = canvasChatRef(url);
-  if (ref) void app.whenReady().then(() => showMain({ type: 'openChat', chat: chatKey(ref) }));
-  return !!ref;
+  const ref = canvasChatRef(url), plain = ref ? null : plainChatOf(url);
+  const chat = ref ? chatKey(ref) : plain ? plainKey(plain) : null;
+  if (chat) void app.whenReady().then(() => showMain({ type: 'openChat', chat }));
+  return !!chat;
 }
 
 /**
@@ -587,10 +606,7 @@ void app.whenReady().then(() => {
     broadcast('config:changed', state());
   });
   nativeTheme.themeSource = settings().theme;
-  if (isFirstRun()) {
-    saveSettings({});
-    applyLoginItem(true);
-  }
+  if (isFirstRun()) saveSettings({});
   if (!mac) app.setAboutPanelOptions({ applicationName: 'yoji', applicationVersion: app.getVersion(), version: '', iconPath: appIcon() });
   buildMenu();
   tray = new Tray(glyph());

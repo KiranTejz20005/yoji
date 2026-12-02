@@ -14,6 +14,12 @@ describe('accounts', () => {
     expect(deploymentUrl('http://127.0.0.1:3210')).toBe('http://127.0.0.1:3210');
     expect(deploymentUrl(' Calm-Heron-877 ')).toBe('https://calm-heron-877.convex.cloud');
     expect(deploymentUrl('localhost')).toBe('localhost');
+    expect(deploymentUrl(' 127.0.0.1:3310 ')).toBe('http://127.0.0.1:3310');
+    expect(deploymentUrl('localhost:3210/')).toBe('http://localhost:3210');
+    expect(deploymentUrl('[::1]:3210')).toBe('http://[::1]:3210');
+    expect(deploymentUrl('Convex.Example.com')).toBe('https://convex.example.com');
+    expect(deploymentUrl('convex.example.com:8443')).toBe('https://convex.example.com:8443');
+    expect(deploymentUrl('10.0.0.5:3210')).toBe('https://10.0.0.5:3210');
     expect(deploymentName('https://calm-heron-877.convex.cloud')).toBe('calm-heron-877');
     expect(deploymentName('https://yoji.example.com')).toBe('yoji.example.com');
   });
@@ -24,10 +30,11 @@ describe('accounts', () => {
     for (const url of ['localhost', 'yourdeployment', '', 'ftp://example.com', 'file:///etc/hosts', 'ws://127.0.0.1:3210']) expect(deploymentUrlProblem(url), url).toBe('notUrl');
   });
 
-  it('labels an account by its title, then its email, then its deployment', () => {
+  it('labels an account by its title, then its email, then your name, then its deployment', () => {
     expect(accountLabel(work)).toBe('Studio Lumen');
     expect(accountLabel(home)).toBe('mara@example.com');
-    expect(accountLabel({ ...home, email: null })).toBe('bright-otter-214');
+    expect(accountLabel({ ...home, email: null })).toBe('Mara Quinn');
+    expect(accountLabel({ ...home, email: null, name: ' ' })).toBe('bright-otter-214');
   });
 
   it('adds accounts, makes each new one active, and signs a deployment in again instead of adding it twice', () => {

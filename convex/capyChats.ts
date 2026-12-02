@@ -26,13 +26,15 @@ const LINE_ROWS = 12;
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 200);
 
-/** The Capy project new chats and agents go in: the one you picked in Settings, else Capy's first. */
-async function projectOf(ctx: ActionCtx, conn: CapyConn): Promise<string> {
+/**
+ * The Capy project new chats and agents go in: the one you picked in Settings, else Capy's first. A new Capy account has
+ * none, and Capy runs a chat or Captain without a project on a fresh machine with no repositories, so it starts there.
+ */
+async function projectOf(ctx: ActionCtx, conn: CapyConn): Promise<string | undefined> {
   const picked = await ctx.runQuery(internal.capyChats.project, {});
   if (picked) return picked;
   const { items } = await capyRequest<{ items: { id: string }[] }>(conn, '/projects');
-  if (!items[0]) throw new ConvexError('Capy has no project to start a chat in');
-  return items[0].id;
+  return items[0]?.id;
 }
 
 const modelBody = (model: ModelChoice | undefined) => (model ? { model: { modelId: model.modelId, ...(model.reasoningMode ? { reasoningMode: model.reasoningMode } : {}), ...(model.modes ? { modes: model.modes } : {}) } } : {});

@@ -91,10 +91,13 @@ describe('no New chat and New Captain buttons beside the panel title', () => {
     expect(src).toContain("add={sec.id === 'chats' ? { label: t('chats.new'), run: () => newChat() } : sec.id === 'agents' && capyConn && !sec.starter ? { label: t('agents.list.newCapyChat'), run: () => newChat(capyConn.id) } : undefined}");
   });
 
-  it('offers only Set up on the starter, or Connect Capy', () => {
+  it('offers only Set up on the starter, or explains and connects Capy in place', () => {
     const pane = (capy: boolean) => renderToStaticMarkup(createElement(StarterPane, { capy, onSetUp: () => undefined }));
     expect(pane(true)).toContain('>Set up ');
-    expect(pane(true)).not.toMatch(/New Captain|New agent/);
-    expect(pane(false)).toContain('Connect Capy');
+    expect(pane(true)).not.toMatch(/New Captain|New agent|Paste your Capy API key/);
+    expect(pane(false)).toContain('Captains run on Capy');
+    expect(pane(false)).toContain('Open Capy’s API page');
+    expect(pane(false)).toContain('placeholder="Paste your Capy API key"');
+    expect(pane(false)).not.toContain('>Set up ');
   });
 });

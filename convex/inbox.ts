@@ -383,9 +383,15 @@ export const reply = userAction({
         const to = slack.replyTarget(item.externalId, item.url);
         if (!to) throw new Error('Can’t tell which Slack thread this came from');
         const meta = c.meta as SlackMeta | undefined;
+        const log = (outcome: { ts?: string; error?: unknown }) =>
+          ctx.runMutation(internal.inbox.logSlackSend, compact({ itemId: item._id, connectionId: c._id, channel: to.channel, threadTs: to.threadTs, files: blobs.length || undefined, ts: outcome.ts, error: outcome.error === undefined ? undefined : (outcome.error instanceof Error ? outcome.error.message : String(outcome.error)).slice(0, 300) })).catch(() => undefined);
+        const refused = async (e: unknown): Promise<never> => {
+          await log({ error: e });
+          throw e;
+        };
         if (blobs.length) {
           const since = Date.now() / 1000 - 10;
-          await slack.upload(slack.direct(token), to, body, blobs, mentions);
+          await slack.upload(slack.direct(token), to, body, blobs, mentions).catch(refused);
           let messages: slack.ThreadMessage[] = [];
           for (let i = 0; i < UPLOAD_POLLS; i++) {
             if (i) await new Promise((r) => setTimeout(r, 1000));
@@ -393,10 +399,12 @@ export const reply = userAction({
             if (messages.some((m) => m.mine && m.files && Number(m.ts) > since)) break;
           }
           const mine = messages.filter((m) => m.mine).pop();
+          await log({ ts: mine && Number(mine.ts) > since ? mine.ts : undefined });
           if (mine) await ctx.runMutation(internal.inbox.markSeen, { id, ts: mine.ts });
           return messages;
         }
-        const ts = await slack.reply(slack.direct(token), to, body, mentions);
+        const ts = await slack.reply(slack.direct(token), to, body, mentions).catch(refused);
+        await log({ ts });
         const me = slack.selfOf(meta);
         const posted: slack.ThreadMessage = { ts, author: me?.name || 'You', ...(me?.avatar ? { authorAvatar: me.avatar } : {}), text: body, files: 0, mine: true, ...(slack.canEdit(c.scope) ? { editable: true } : {}) };
         if (quick) {
@@ -432,6 +440,20 @@ export const reply = userAction({
     } finally {
       for (const f of files) await ctx.storage.delete(f.storageId).catch(() => undefined);
     }
+  },
+});
+
+/** How long a Slack send's row (slackSends) is kept. */
+const SLACK_SEND_DAYS = 30;
+
+/** Records one Inbox reply's Slack outcome, and lets go of a few rows older than SLACK_SEND_DAYS. */
+export const logSlackSend = internalMutation({
+  args: { itemId: v.id('inbox'), connectionId: v.id('connections'), channel: v.string(), threadTs: v.optional(v.string()), ts: v.optional(v.string()), error: v.optional(v.string()), files: v.optional(v.number()) },
+  handler: async (ctx, row) => {
+    const at = Date.now();
+    await ctx.db.insert('slackSends', { ...row, at });
+    for (const old of await ctx.db.query('slackSends').withIndex('by_at', (q) => q.lt('at', at - SLACK_SEND_DAYS * 86_400_000)).take(20)) await ctx.db.delete(old._id);
+    return null;
   },
 });
 

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { archiveTitle, createArchiveConfirm, type ArchiveQuestion } from '../../shared/archiveConfirm';
 import { SLIDE_MS } from '../../shared/motion';
 import { trunc } from '../../shared/time';
+import { useT } from '../../shared/i18n/react';
 
 export const archiveConfirm = createArchiveConfirm();
 
@@ -18,6 +19,7 @@ function place(anchor: DOMRect, box: { width: number; height: number }): { left:
 }
 
 export function ArchiveConfirm({ list }: { list: RefObject<HTMLElement | null> }): ReactElement | null {
+  const t = useT();
   const q = useSyncExternalStore(archiveConfirm.subscribe, archiveConfirm.get);
   const [last, setLast] = useState<ArchiveQuestion | null>(q);
   if (q && q !== last) setLast(q);
@@ -96,13 +98,13 @@ export function ArchiveConfirm({ list }: { list: RefObject<HTMLElement | null> }
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <h2 id="arc-title">{archiveTitle(trunc(shown.name, 40))}</h2>
+      <h2 id="arc-title">{archiveTitle(trunc(shown.name, 40), shown.verb)}</h2>
       <div className="arc-f">
         <button ref={no} type="button" className="btn" onClick={archiveConfirm.cancel}>
-          Cancel<kbd>esc</kbd>
+          {t('agents.archive.cancel')}<kbd>esc</kbd>
         </button>
-        <button ref={yes} type="button" className="btn pri" onClick={archiveConfirm.confirm}>
-          Archive<kbd>⏎</kbd>
+        <button ref={yes} type="button" className={shown.verb === 'delete' ? 'btn ibx-danger' : 'btn pri'} onClick={archiveConfirm.confirm}>
+          {t(shown.verb === 'delete' ? 'agents.archive.delete' : 'agents.archive.confirm')}<kbd>⏎</kbd>
         </button>
       </div>
     </div>,

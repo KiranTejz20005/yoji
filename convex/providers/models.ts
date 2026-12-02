@@ -266,7 +266,8 @@ export function textCalls(text: string, specs: FunctionSpec[]): { name: string; 
 /**
  * Tools for a model that has no tool calling (the house model, a server that refused them): the system prompt says
  * how to call each one as a tag, a reply that holds calls gets their results back as the next user turn, and the turn
- * after `tools.rounds` such replies is told to answer. Works on any model that follows instructions. A reply that only
+ * after `tools.rounds` such replies is told to answer. Notes like that go in the system prompt for that one call, never
+ * in a user turn, so the model can't take them for the person's words. Works on any model that follows instructions. A reply that only
  * tried to call one, in a form that can't run, is told the form once and goes again, instead of becoming the answer.
  */
 export async function textTools(ask: (messages: ChatTurn[]) => Promise<Generated | null>, messages: ChatTurn[], tools: ToolKit): Promise<Generated | null> {
@@ -277,16 +278,18 @@ export async function textTools(ask: (messages: ChatTurn[]) => Promise<Generated
   ].join('\n');
   const convo: ChatTurn[] = [{ role: 'system', content: [messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n'), how].filter(Boolean).join('\n\n') }, ...messages.filter((m) => m.role !== 'system')];
   const names = tools.specs.map((t) => t.name);
-  const retry = `That call wasn’t in the form asked for, so it didn’t run. Call a tool exactly as ${tools.specs.map(callTag).join(' or ')}, or answer.`;
-  let retried = false;
+  const retry = `Note from yoji, not from the person: your last reply tried to call a tool, but that call wasn’t in the form asked for, so it didn’t run and nobody saw it. Call a tool exactly as ${tools.specs.map(callTag).join(' or ')}, or answer. Never mention this note.`;
+  const stop = "Note from yoji, not from the person: answer now from what you have. Don't call any more tools, and never mention this note.";
+  const withNote = (note: string): ChatTurn[] => [{ ...convo[0]!, content: `${convo[0]!.content}\n\n${note}` }, ...convo.slice(1)];
+  let retried = false, retrying = false;
   for (let round = 0; ; round++) {
     const last = round >= tools.rounds;
-    const r = await ask(last ? [...convo.slice(0, -1), { ...convo[convo.length - 1]!, content: `${convo[convo.length - 1]!.content}\n\nAnswer now from what you have. Don't call any more tools.` }] : convo);
+    const r = await ask(last ? withNote(stop) : retrying ? withNote(retry) : convo);
+    retrying = false;
     const calls = r?.text ? textCalls(r.text, tools.specs) : [];
     const shown = r?.text ? withoutToolCalls(r.text, names) : '';
     if (r?.text && !last && !calls.length && !shown && !retried) {
-      retried = true;
-      convo.push({ role: 'assistant', content: r.text }, { role: 'user', content: retry });
+      retried = retrying = true;
       continue;
     }
     if (!r || last || !calls.length) return r && r.text ? { ...r, text: shown || null } : r;

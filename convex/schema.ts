@@ -16,8 +16,11 @@ export default defineSchema({
    * claim code it accepted, is only on deployments from before claim codes lived in `claims`; nothing reads it now.
    */
   owner: defineTable({ userId: v.id('users'), at: v.number(), claimHash: v.optional(v.string()) }),
-  /** The live pairing code, at most one: its SHA-256, who started it, when it dies, and wrong guesses so far (pairing.ts). */
-  pairings: defineTable({ hash: v.string(), by: v.optional(v.id('authSessions')), expiresAt: v.number(), misses: v.number() }).index('by_hash', ['hash']),
+  /**
+   * The pairing code, at most one: its SHA-256, who started it, when it dies, wrong guesses so far, and once it stopped
+   * working, whether it was used or guessed out (pairing.ts).
+   */
+  pairings: defineTable({ hash: v.string(), by: v.optional(v.id('authSessions')), expiresAt: v.number(), misses: v.number(), ended: v.optional(v.union(v.literal('used'), v.literal('guessed'))) }).index('by_hash', ['hash']),
   /**
    * The claim codes pnpm run setup minted, at most one live (claim.ts): its SHA-256, never the code; when it was minted
    * (it lasts an hour); whether each sign-in with it waits for the owner's yes in the setup terminal; and when it was used.

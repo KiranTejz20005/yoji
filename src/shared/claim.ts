@@ -43,10 +43,10 @@ export function deviceLabel(s: string | undefined, max: number): string {
 /** How a sign-in request stands, for the waiting device (claim:request). */
 export type RequestState = 'waiting' | 'approved' | 'declined' | 'expired' | 'gone';
 
-export const CLAIM_EXPIRED = 'That claim code has expired. Claim codes last an hour. Run pnpm run setup -- --new-claim-code for a new one.';
+export const CLAIM_EXPIRED = 'That claim code has expired. Claim codes last an hour. Run setup again with --new-claim-code for a new one.';
 export const DECLINED = 'The sign-in was declined on the computer running setup.';
 export const TIMED_OUT = 'Nobody confirmed the sign-in on the computer running setup in time. Sign in again to send a new request.';
-export const GONE = 'That claim code was used or replaced while this device waited. Run pnpm run setup -- --new-claim-code for a new one.';
+export const GONE = 'That claim code was used or replaced while this device waited. Run setup again with --new-claim-code for a new one.';
 export const TOO_MANY = 'Too many sign-ins are waiting for the owner. Answer them on the computer running setup, then try again.';
 
 /** The ClaimWait in a failed sign-in's error, or null for any other failure. */

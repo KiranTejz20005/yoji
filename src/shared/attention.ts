@@ -7,7 +7,7 @@ import type { InboxItem } from './integrations';
 import { CANVAS } from './canvasAgent';
 import { plainWaiting, type PlainPanelChat } from './agentsPanel';
 
-type PlainState = Pick<PlainPanelChat, 'working' | 'stalled' | 'repliedAt' | 'failed' | 'readAt'>;
+type PlainState = Pick<PlainPanelChat, 'working' | 'stalled' | 'repliedAt' | 'failed' | 'readAt' | 'archived'>;
 
 export interface Attention {
   /** Unread rows the Inbox shows. */

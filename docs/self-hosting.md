@@ -18,9 +18,9 @@ Both run the same code. Start with Convex Cloud unless you have a reason to host
 
 ### Convex Cloud
 
-**From a downloaded yoji.** Create a project at [dashboard.convex.dev](https://dashboard.convex.dev) and paste its Deployment URL into yoji's first run. yoji says it isn't on the deployment yet and offers to set it up: generate a deploy key on that deployment's settings page (yoji's **Open dashboard** goes there), allow it to deploy code, read and write environment variables and run internal functions, and paste it. yoji then does what `pnpm run setup` does below, with the backend that ships inside the app: it pushes the functions (`npx convex deploy`), sets the secrets that are missing and the signing keys for yoji accounts, and makes this computer the owner (a claim code it mints and spends itself, so only the code's hash reaches the deployment). The key stays in memory for that setup and is never saved. The code is `src/main/deploySetup.ts`.
+**From a downloaded yoji.** Click **Connect with Convex** in yoji's first run: it signs in to Convex in your browser and makes a project called yoji with a deploy key that expires in an hour (`src/main/convexConnect.ts`). Or, under **Use a deployment you already have**, paste a deploy key from a deployment's Settings page (yoji finds its URL from the key), or paste the Cloud URL and then a deploy key when yoji offers to set it up. yoji then does what `pnpm run setup` does below, with the backend that ships inside the app: it pushes the functions (`npx convex deploy`), sets the secrets that are missing and the signing keys for yoji accounts, and makes this computer the owner (a claim code it mints and spends itself, so only the code's hash reaches the deployment). The key stays in memory for that setup and is never saved. The code is `src/main/deploySetup.ts`.
 
-This works with a development or a production deployment: use the deploy key of the one whose URL you entered.
+This works with a development or a production deployment: use that deployment's own deploy key.
 
 **From source.** If you build yoji yourself, from `yoji/`, run:
 

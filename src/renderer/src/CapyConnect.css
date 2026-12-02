@@ -1,0 +1,15 @@
+.capc{display:flex;flex-direction:column;gap:12px;margin:14px 0 0;padding:16px 0 0;border-top:1px solid var(--b1)}
+.capc .capc-title{color:var(--text);font-size:15px;font-weight:600}
+.capc-about{display:flex;flex-direction:column;gap:6px}
+.capc-about p{margin:0}
+.capc-quiet{font-size:12px;line-height:17px;color:var(--text-3)}
+.capc-step{display:flex;gap:10px;align-items:flex-start}
+.capc-n{flex:none;display:grid;place-items:center;width:20px;height:20px;margin-top:-1px;border-radius:50%;background:var(--sec);color:var(--text-2);font-size:11px;font-weight:600}
+.capc-body{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.capc .capc-body > b,.si-note .capc-body > b{color:var(--text);font-size:13px;font-weight:600}
+.capc-body .btn svg{margin-left:6px;vertical-align:-2px}
+.capc-row{display:flex;gap:8px}
+.capc-row .st-in{flex:1;min-width:0}
+.capc-err{font-size:12px;line-height:17px;color:var(--red)}
+.si-note .capc-about{margin-bottom:10px;color:var(--text-2)}
+.si-note .capc-step{margin-bottom:10px}

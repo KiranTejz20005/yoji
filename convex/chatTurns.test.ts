@@ -157,8 +157,9 @@ describe('plain Chats: a reply cut off partway through a tag', () => {
     overlay.replies = ['<invoke name="web_search">undefined</invoke>\n</', '<web_search>rogue honor costs</web_search>', ANSWER];
     const s = await send(t, 'plain', Q);
     await runAll(t);
-    expect(overlay.messages[1]!.at(-1)!.content).toContain('wasn’t in the form asked for');
-    expect(overlay.messages[1]!.at(-1)!.content).toContain('<web_search>query</web_search>');
+    expect(overlay.messages[1]![0]).toMatchObject({ role: 'system', content: expect.stringContaining('wasn’t in the form asked for') });
+    expect(overlay.messages[1]![0]!.content).toContain('<web_search>query</web_search>');
+    expect(overlay.messages[1]!.slice(1).some((m) => m.content.includes('form asked for'))).toBe(false);
     expect(firecrawl.map((c) => c.body.query)).toEqual(['rogue honor costs']);
     expect(await row(t, s.messageId)).toMatchObject({ status: 'done', text: ANSWER });
   });

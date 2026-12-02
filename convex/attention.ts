@@ -13,7 +13,7 @@ export const unreadRows = (ctx: QueryCtx) =>
 
 /**
  * Items a notification went out for that you've since read or archived, newest first, from the last day, then the
- * plain chats you opened since their reply notified (a plain chat's notice carries the chat's id).
+ * plain chats you opened or archived since their reply notified (a plain chat's notice carries the chat's id).
  */
 export const handledIds = async (ctx: QueryCtx): Promise<string[]> => {
   const since = Date.now() - HANDLED_WINDOW;
@@ -21,7 +21,7 @@ export const handledIds = async (ctx: QueryCtx): Promise<string[]> => {
     .filter((i) => i.notifiedAt && (i.read || i.archived))
     .map((i) => i._id as string);
   const chats = (await ctx.db.query('agentChats').withIndex('by_updated', (q) => q.gt('updatedAt', since)).order('desc').filter((q) => q.eq(q.field('plain'), true)).take(60))
-    .filter((c) => c.notifiedAt && c.readAt && c.readAt >= c.notifiedAt)
+    .filter((c) => c.notifiedAt && ((c.readAt && c.readAt >= c.notifiedAt) || (c.archivedAt && c.archivedAt >= c.notifiedAt)))
     .map((c) => c._id as string);
   return [...chats, ...inbox];
 };

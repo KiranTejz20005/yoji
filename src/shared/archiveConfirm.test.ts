@@ -13,6 +13,16 @@ describe('archiving asks first', () => {
     expect(archiveTitle('Halcyon')).toBe('Archive Halcyon?');
   });
 
+  it('asks "Delete Halcyon?" for a delete, which Return confirms the same way', () => {
+    expect(archiveTitle('Halcyon', 'delete')).toBe('Delete Halcyon?');
+    const { c, run, later } = clocked();
+    c.ask({ key: 'plain:p1', name: 'Halcyon', verb: 'delete', run });
+    expect(c.get()?.verb).toBe('delete');
+    later(CONFIRM_ARM_MS);
+    c.key({ key: 'Enter' });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('one E alone never archives: it only opens the question', () => {
     const { c, run, later } = clocked();
     c.ask({ key: 'capy:cap1', name: 'Halcyon', run });

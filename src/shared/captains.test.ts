@@ -88,7 +88,7 @@ describe('captains', () => {
   });
 
   it('drops Capy mention tokens', () => {
-    expect(cleanCaptainText('<@user_3K9D> I think the storyboard work is worth it')).toBe('I think the storyboard work is worth it');
+    expect(cleanCaptainText('<@user_X> I think the storyboard work is worth it')).toBe('I think the storyboard work is worth it');
     expect(cleanCaptainText('Ask <@user_X>: done')).toBe('Ask done');
   });
 });

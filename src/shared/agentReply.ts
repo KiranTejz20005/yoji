@@ -54,6 +54,29 @@ export function suggestionButtons(choices: readonly string[] | undefined): strin
   return out;
 }
 
+/** A reply's first sentence, up to its stop. */
+const FIRST_SENTENCE = /^[^\n]*?[.!?](?=\s|$)/;
+/** An answer talking about its own earlier answer ("that last answer", "my previous reply"). */
+const OWN_ANSWER = /\b(?:last|previous|earlier|that|my|this) (?:answer|reply|response|message|output)\b/i;
+/** What's left in front once that sentence is gone: "The content stands:". */
+const STANDS = /^(?:the (?:content|substance|rest|answer)|everything else|my answer)(?: still)? stands[:.,;]?\s*/i;
+
+/**
+ * A reply without the opening sentences a model writes to yoji's own format notes instead of to you ("Mara, you're
+ * right, that last answer wasn't a single JSON object."): a sentence that names JSON and its own earlier answer,
+ * then a "The content stands:" left in front. Anything else, JSON later in a reply included, is left as it is.
+ */
+export function withoutFormatTalk(text: string): string {
+  let out = text.trimStart(), cut = false;
+  for (let m = FIRST_SENTENCE.exec(out); m && /\bJSON\b/i.test(m[0]) && OWN_ANSWER.test(m[0]); m = FIRST_SENTENCE.exec(out)) {
+    out = out.slice(m[0].length).trimStart();
+    cut = true;
+  }
+  if (!cut) return text;
+  out = out.replace(STANDS, '');
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
 /** One task's id, as it appears in prose: `YJ-27`, never glued to a word. */
 const TASK_REF = /YJ-(\d+)/gi;
 
@@ -127,12 +150,13 @@ function lineItems(lines: readonly string[]): (string | null)[] {
  * A reply as the apps draw it. A task's YJ-n comes out of bold, and each task gets one chip: at its first mention,
  * unless that mention is in a list line that already names the task in words. Every other mention of a task the
  * reply cites becomes a quiet link, however often the model repeats it. Tool-call markup a model wrote as text is
- * never drawn (shared/toolCallText.ts), even in a reply saved before the server dropped it.
+ * never drawn (shared/toolCallText.ts), even in a reply saved before the server dropped it, and neither is an opening
+ * sentence about the answer's JSON format (withoutFormatTalk).
  */
 export function tidyReply(text: string, tasks: readonly TaskMention[]): string {
   const byNum = new Map(tasks.map((t) => [t.num, t]));
   const chipped = new Set<number>();
-  const lines = withoutToolCalls(text).replace(/(\*\*|__)(YJ-\d+)\1/gi, '$2').split('\n');
+  const lines = withoutFormatTalk(withoutToolCalls(text)).replace(/(\*\*|__)(YJ-\d+)\1/gi, '$2').split('\n');
   const items = lineItems(lines);
   return lines
     .map((line, i) =>

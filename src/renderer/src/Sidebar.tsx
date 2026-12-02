@@ -254,6 +254,7 @@ function ProjectNav() {
             </button>
           );
         })}
+        {!m.projects.length ? <p className="pj-first">{t('tasks.project.firstHint')}</p> : null}
         {adding ? (
           <div className="ni editing">
             <ProjectIcon size={16} />
@@ -266,9 +267,9 @@ function ProjectNav() {
             />
           </div>
         ) : !m.projects.length ? (
-          <button className="ni dim" onClick={() => setAdding(true)}>
+          <button className="ni pj-first-add" onClick={() => setAdding(true)}>
             {I.plus}
-            <span className="ni-t">{t('tasks.project.new')}</span>
+            <span className="ni-t">{t('tasks.project.first')}</span>
           </button>
         ) : null}
       </nav>

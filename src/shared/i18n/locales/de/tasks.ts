@@ -519,6 +519,8 @@ export default {
   'tasks.quickAdd.hint': 'Tippe Daten und Tags: „fri #design !1 45m“.',
 
   'tasks.project.newMenu': 'Neues Projekt …',
+  'tasks.project.first': 'Erstelle dein erstes Projekt',
+  'tasks.project.firstHint': 'Ein Projekt bündelt Aufgaben, die zusammengehören, etwa einen Launch, einen Kunden oder eine Reise. Aufgaben funktionieren auch ohne Projekt.',
   'tasks.project.edit': 'Projekt bearbeiten',
   'tasks.project.search': 'Projekte suchen',
   'tasks.project.deleteTitle': '{name} löschen?',

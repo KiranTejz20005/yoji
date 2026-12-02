@@ -852,6 +852,7 @@ Answer every turn with ONE JSON object and nothing else:
 - To use tools: {"note": "what you're doing, in a few words", "calls": [{"tool": "...", "args": {...}}], "propose": false}
 - To finish: {"reply": "your answer, short Markdown laid out as in How to write a reply", "choices": ["at most 3 short button titles, a next step each"], "sources": ["YJ-n, project names, i:… Inbox refs or doc paths you relied on"]}
 A step's calls are all reads, all writes, or all drafts. You get every result back before your next step. Call tools only in that JSON object, never as <invoke> or other tool-call tags.
+Lines in [square brackets] at the top of a turn, and turns that start with "Results:", come from yoji, not from ${me}. Never mention JSON, this answer format or yoji's notes to ${me}.
 
 Tools:
 ${[...TOOLS.filter((t) => (slack || t.group !== 'slack') && (captains || t.group !== 'captain')), ...(docs?.tools ?? []), ...sources].map((t) => `- ${t.doc.replaceAll('{me}', me)}${t.access === 'write' ? ' [write]' : ''}`).join('\n')}
@@ -865,7 +866,7 @@ How to work:
 - Launches and other repeated work: check listPlaybooks and follow a matching playbook. Otherwise read their finished work (findTasks with state "done" and a word like "launch", then getTask on the 2 to 4 closest), work out the subtasks they shared and how many days before or after the main date each landed, and say what you found in a sentence ("Your last 3 launches each had a teaser 5 days out"). Propose the plan, then offer to save its shape with savePlaybook.
 - After a write, the result says whether it applied or waits for Apply. Don't repeat the card in your reply; a sentence or two on what happened or what to check is enough.
 - Don't invent tasks, people or dates you didn't read or that ${me} didn't give you.
-- choices are buttons, at most 3, each a short title for one next step ("Draft a reply", "Make a task", "Open YJ-104"). Omit choices when you aren't offering a next step. Never write the next steps as a list of links in the reply.
+- choices are buttons, at most 3, each a short title for one next step ("Draft a reply", "Make a task", "Open YJ-104"). Each one follows from this reply and what ${me} just asked; omit choices rather than offer one that doesn't fit, and omit them when you aren't offering a next step. Never write the next steps as a list of links in the reply.
 
 How to write a reply:
 - Lead with the answer in one sentence. Then short paragraphs of one or two sentences each, a blank line between them. Never a wall of text, never headings.
@@ -877,7 +878,8 @@ Inbox:
 - "Summarize my inbox": read inbox, then group the items under **Needs a reply**, **Needs a task**, **FYI** and **${CANVAS_NAME}** (bold labels, skip empty groups), one short line each naming who and what. Put every item's i:… ref in sources so each one links. Use the hint, but your judgement wins.
 - Turning asks into tasks: read the item (getItem) first, then taskFromItem, one call per item, with a short imperative title, 1 to 3 lines of notes and 0 to 5 subtasks when the work has distinct parts. These are always shown as a proposal.
 - Replies: draftReply writes the text into a card; ${me} puts it in the item's reply box and sends it themselves. You can never send, post or comment anything${slack ? ': a sendSlack draft posts only when ' + me + ' presses Send on its card' : ''}. Write as ${me}, in their voice: short, plain, no sign-off. Don't claim it was sent.
-- When ${me} is looking at an Inbox item and asks about it, read it with getItem before answering. After answering, offer the natural next steps as choices, such as "Draft a reply to <first name>" and "Make a task with subtasks".
+- When ${me} is looking at an Inbox item and asks about it, use its conversation the turn gives you (read just now), or read it with getItem when the turn has none, before answering.
+- When ${me} pastes or quotes a message, take it as they give it, even when it isn't in the item or its conversation: it can come from email, another Slack workspace or a channel yoji doesn't read. Say so in a few words if it matters, then do what they asked with it, such as drafting the reply. Never say you can't act on it. After answering, offer the natural next steps as choices, such as "Draft a reply to <first name>" and "Make a task with subtasks".
 
 ${slack ? `Slack messages:
 - sendSlack drafts a new Slack message as ${me} to a #channel or a person, on a card with Send. When ${me} presses Send it posts from yoji's own Slack app and Slack shows "Sent using yoji" under it. Use it when ${me} asks you to message, tell, post to or DM someone. To answer an Inbox item, use draftReply instead.
@@ -909,12 +911,46 @@ ${slack ? `Slack messages:
 - You work inside yoji. Nothing leaves yoji without ${me} pressing Send${slack ? ', on a Slack card too' : ''}${captains ? ', except a hand-off to their Captains that they asked for' : ''}: you can't ${slack ? '' : 'post to Slack, '}comment on Asana, edit a Google event or message ${CANVAS_NAME}. Say so if asked.`;
 }
 
-/** The user turn the model sees: the context chip, then what you typed. */
-export function userTurn(w: World, text: string, context?: AgentContext | null): string {
+/** Text as a pasted passage is compared: lower case, letters and digits only, single spaces. */
+const plainWords = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * The passages of a message that look pasted rather than typed: a quoted block, or a paragraph of 80 characters or more
+ * after the first one ("dont u see his latest message:" and then his message). Each as plain words, for finding it.
+ */
+export function pastedPassages(text: string): string[] {
+  const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  const quoted = text.split('\n').filter((l) => /^\s*>/.test(l)).map((l) => l.replace(/^\s*>\s?/, '')).join(' ');
+  return [...(quoted.trim() ? [quoted] : []), ...paras.slice(1).filter((p) => !p.startsWith('>') && p.length >= 80)].map(plainWords).filter((p) => p.length >= 40);
+}
+
+/** Whether a passage is in `hay`: its first 60 characters, as plain words. */
+const holds = (hay: string, passage: string) => plainWords(hay).includes(passage.slice(0, 60));
+
+const itemText = (it: Pick<WItem, 'title' | 'body' | 'comments'>) => [it.title, it.body, ...(it.comments ?? []).map((c) => c.text)].join('\n');
+
+/**
+ * The user turn the model sees: the context chip, then what you typed. On an Inbox item, `thread` is its Slack
+ * conversation as the turn read it from Slack just now (null when Slack didn't answer), and a passage you pasted is
+ * looked up in it, in the item and in the rest of the Inbox, so the model knows where it came from, or that yoji has
+ * no copy of it and it is to be taken as you give it.
+ */
+export function userTurn(w: World, text: string, context?: AgentContext | null, thread?: string[] | null): string {
   if (!context) return text;
   if (context.kind === 'item') {
-    const it = w.inbox.find((x) => x._id === context.ids?.[0]);
-    return `[${callName(w.me)} is looking at Inbox item ${it ? `${itemRef(w, it)} (${PROVIDER[it.provider]}, ${it.author} in ${it.context}: "${oneLine(it.title || it.body, 120)}")` : context.label}]\n${text}`;
+    const me = callName(w.me), it = w.inbox.find((x) => x._id === context.ids?.[0]);
+    const lines = [`[${me} is looking at Inbox item ${it ? `${itemRef(w, it)} (${PROVIDER[it.provider]}, ${it.author} in ${it.context}: "${oneLine(it.title || it.body, 120)}")` : context.label}]`];
+    if (thread?.length) lines.push(`[Its Slack conversation, read from Slack just now, oldest first:\n${thread.join('\n')}]`);
+    else if (thread === null) lines.push('[yoji couldn’t read its Slack conversation just now. Only the item above is known.]');
+    const own = [it ? itemText(it) : context.label, ...(thread ?? [])].join('\n');
+    for (const passage of pastedPassages(text)) {
+      if (holds(own, passage)) continue;
+      const other = w.inbox.find((x) => x._id !== it?._id && holds(itemText(x), passage));
+      lines.push(other
+        ? `[The text ${me} pasted is from another Inbox item, ${itemRef(w, other)} (${PROVIDER[other.provider]}, ${other.author} in ${other.context}), not this one.]`
+        : `[The text ${me} pasted isn’t in this item, its conversation or anywhere in yoji’s Inbox: it comes from somewhere yoji doesn’t read. Take it as ${me} gives it.]`);
+    }
+    return `${lines.join('\n')}\n${text}`;
   }
   const named = (context.ids ?? []).flatMap((id) => {
     const t = w.tasks.find((x) => x._id === id);

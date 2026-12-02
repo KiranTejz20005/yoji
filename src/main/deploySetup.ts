@@ -21,8 +21,8 @@ import { app, utilityProcess } from 'electron';
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { deploymentUrl } from '../shared/accounts';
-import { redact, setupTarget, type SetupStep, type SetupTarget } from '../shared/deploySetup';
+import { deploymentUrl, deploymentUrlProblem } from '../shared/accounts';
+import { cloudName, redact, setupTarget, type SetupStep, type SetupTarget } from '../shared/deploySetup';
 import { t } from '../shared/i18n';
 import { signIn } from './session';
 
@@ -55,10 +55,16 @@ export const kitDir = (): string => (app.isPackaged ? join(process.resourcesPath
  * key goes in CONVEX_DEPLOY_KEY; a self-hosted backend takes its URL and admin key.
  */
 export function cliEnv(target: SetupTarget, base: NodeJS.ProcessEnv = process.env): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(base)) if (v !== undefined && !/^(CONVEX_|NODE_OPTIONS$|ELECTRON_RUN_AS_NODE$)/.test(k)) env[k] = v;
+  const env = plainEnv(base);
   if (target.kind === 'cloud') env.CONVEX_DEPLOY_KEY = target.key;
   else Object.assign(env, { CONVEX_SELF_HOSTED_URL: target.url, CONVEX_SELF_HOSTED_ADMIN_KEY: target.key });
+  return env;
+}
+
+/** This app's environment minus any Convex or Node settings it has, which would point the CLI somewhere else. */
+export function plainEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(base)) if (v !== undefined && !/^(CONVEX_|NODE_OPTIONS$|ELECTRON_RUN_AS_NODE$)/.test(k)) env[k] = v;
   return env;
 }
 
@@ -113,6 +119,30 @@ async function admin(target: SetupTarget, path: string, body: unknown): Promise<
 
 const run = (target: SetupTarget, kind: 'query' | 'mutation', fn: string, args: Record<string, unknown>) => admin(target, `api/${kind}`, { path: fn, args: [args], format: 'convex_encoded_json' });
 const setEnv = (target: SetupTarget, changes: { name: string; value: string | null }[]) => admin(target, 'api/update_environment_variables', { changes });
+
+/**
+ * The URL of the Convex Cloud deployment a deploy key is for, from Convex's own API: the call the CLI makes with the key
+ * on every push. Lets first run take the key alone. Answers the URL, or why not in words for the window, never with the key.
+ */
+export async function deploymentForKey(pasted: string, api = 'https://api.convex.dev'): Promise<{ url: string } | { error: string }> {
+  const key = pasted.trim();
+  try {
+    const r = await fetch(`${api}/api/deployment/url_for_key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deployKey: key }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const text = await r.text();
+    if (r.status === 401 || r.status === 403 || /AuthenticationFailed|Invalid Convex deploy key/.test(text)) return { error: t('shell.setup.err.key') };
+    if (!r.ok) return { error: failure(redact(`${r.status} ${text}`, key)) };
+    const url = deploymentUrl(String(JSON.parse(text)));
+    if (deploymentUrlProblem(url) || !cloudName(url)) return { error: t('shell.setup.err.unknown') };
+    return { url };
+  } catch (e) {
+    return { error: failure(redact(e instanceof Error ? `${e.message} ${String((e as { cause?: unknown }).cause ?? '')}` : String(e), key)) };
+  }
+}
 
 let running = false;
 

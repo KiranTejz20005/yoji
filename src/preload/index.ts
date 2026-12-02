@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { ConfigState, MediaEvent, NavEvent, PairingStart, YojiBridge, YojiConfig } from '../shared/bridge';
+import type { ConfigState, ConnectStep, MediaEvent, NavEvent, PairingStart, YojiBridge, YojiConfig } from '../shared/bridge';
 import type { SetupStep } from '../shared/deploySetup';
 import { applySwitchSeed, type SwitchSeed } from '../shared/devicePrefs';
 
@@ -46,7 +46,12 @@ const bridge: YojiBridge = {
   cancelSignIn: () => ipcRenderer.invoke('auth:cancel') as Promise<void>,
   checkServer: (url) => ipcRenderer.invoke('auth:checkServer', url) as ReturnType<YojiBridge['checkServer']>,
   setUpDeployment: (input) => ipcRenderer.invoke('setup:deploy', input) as Promise<string | null>,
+  deploymentForKey: (key) => ipcRenderer.invoke('setup:keyDeployment', key) as ReturnType<YojiBridge['deploymentForKey']>,
   onSetupStep: (cb) => listen<SetupStep>('setup:step', cb),
+  connectConvex: () => ipcRenderer.invoke('connect:start') as ReturnType<YojiBridge['connectConvex']>,
+  onConnectStep: (cb) => listen<ConnectStep>('connect:step', cb),
+  answerConnect: (answer) => ipcRenderer.invoke('connect:answer', answer) as Promise<void>,
+  cancelConnect: () => ipcRenderer.invoke('connect:cancel') as Promise<void>,
   signOut: () => ipcRenderer.invoke('auth:signOut') as Promise<void>,
   startPairing: () => ipcRenderer.invoke('pairing:start') as Promise<PairingStart>,
   switchAccount: (id) => ipcRenderer.invoke('accounts:switch', id) as Promise<void>,

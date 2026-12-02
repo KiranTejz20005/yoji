@@ -143,7 +143,9 @@ describe('yoji Agent', () => {
     expect(reply).toMatchObject({ status: 'done', text: 'That label doesn’t exist.', cards: [] });
     const last = vi.mocked(generate).mock.calls.at(-1)![1];
     expect(last.at(-1)!.content).toContain('No label "nope"');
-    expect(last.some((m) => m.content.includes('wasn’t one JSON object'))).toBe(true);
+    const retry = vi.mocked(generate).mock.calls.at(-2)![1];
+    expect(retry[0]).toMatchObject({ role: 'system', content: expect.stringContaining('wasn’t one JSON object') });
+    expect([...retry.slice(1), ...last].some((m) => m.role !== 'system' && m.content.includes('JSON object'))).toBe(false);
     expect((await snap()).tasks.every((x) => x.tags.length === 0)).toBe(true);
     vi.useRealTimers();
   });

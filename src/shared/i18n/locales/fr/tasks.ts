@@ -519,6 +519,8 @@ export default {
   'tasks.quickAdd.hint': 'Saisissez dates et tags : « fri #design !1 45m ».',
 
   'tasks.project.newMenu': 'Nouveau projet…',
+  'tasks.project.first': 'Créer votre premier projet',
+  'tasks.project.firstHint': 'Un projet regroupe les tâches qui vont ensemble, comme un lancement, un client ou un voyage. Les tâches fonctionnent aussi sans projet.',
   'tasks.project.edit': 'Modifier le projet',
   'tasks.project.search': 'Rechercher des projets',
   'tasks.project.deleteTitle': 'Supprimer {name} ?',

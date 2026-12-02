@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { Chat } from './agents';
 import type { Captain } from './captains';
 import type { InboxItem, IntegrationsSource } from './integrations';
-import { archiveCaptainUndoable, archiveCapyChatUndoable, archiveChatUndoable, ARCHIVE_GUARD_MS, createArchiveGuard, neighbourOf, type ArchiveUndoUi } from './archiveUndo';
+import { archiveCaptainUndoable, archiveCapyChatUndoable, archiveChatUndoable, archivePlainUndoable, ARCHIVE_GUARD_MS, createArchiveGuard, neighbourOf, type ArchiveUndoUi } from './archiveUndo';
 import { CANVAS } from './canvasAgent';
 
 const cap = (id: string, extra: Partial<Captain> = {}): Captain => ({ id, name: id[0]!.toUpperCase() + id.slice(1), color: '#000', avatar: { emoji: '⭐' }, status: 'idle', needsYou: false, crewNeedsYou: 0, crewCount: 0, unread: false, lastActivityAt: 0, ...extra });
@@ -60,6 +60,15 @@ describe('archiving from Agents says so in a toast with Undo, and ⌘Z brings it
     expect(source.archiveChat.mock.calls[1]).toEqual([c.ref, false]);
     expect(source.pinChat.mock.calls).toEqual([[c.ref, true]]);
     expect(source.reviewChat.mock.calls).toEqual([[c.ref, false]]);
+  });
+
+  it('archives a plain chat, and undo brings it back', async () => {
+    const archive = vi.fn(async (_on: boolean) => null);
+    await archivePlainUndoable({ title: 'Snow shovels' }, archive, ui);
+    expect(archive.mock.calls).toEqual([[true]]);
+    expect(ui.archived).toHaveBeenCalledWith('Snow shovels');
+    expect(await undo()).toBe(true);
+    expect(archive.mock.calls[1]).toEqual([false]);
   });
 
   it('archives a Capy chat in yoji, and undo brings it back pinned if it was', async () => {

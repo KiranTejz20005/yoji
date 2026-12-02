@@ -6,8 +6,8 @@ import { favoriteNeeds, favoriteRows, type FavoriteRow } from '../../shared/favo
 import { useCapyChatsFrom } from '../../shared/integrations';
 import { captainNeed, type Captain } from '../../shared/captains';
 import type { Chat } from '../../shared/agents';
-import type { CapyChat } from '../../shared/agentsPanel';
-import { useAgentChat, useAgentChats } from '../../shared/agentClient';
+import { plainChatState, type CapyChat } from '../../shared/agentsPanel';
+import { useAgentChat, useAgentChats, usePlainChats } from '../../shared/agentClient';
 import { AgentMark, Mark } from './AgentMark';
 import { ChatFace } from './AgentsBeta';
 import { ChatBadge } from './agentsUi';
@@ -29,6 +29,12 @@ type Badge = Pick<Chat, 'state' | 'need' | 'unread'>;
 const captainBadge = (c: Captain): Badge | null => (captainNeed(c) ? { state: 'needs', need: 'question', unread: false } : c.status === 'working' ? { state: 'working', unread: false } : c.unread ? { state: 'ready', unread: true } : null);
 const capyChatBadge = (c: CapyChat): Badge | null => (c.needsYou ? { state: 'needs', need: 'question', unread: c.unread } : c.status === 'working' ? { state: 'working', unread: false } : c.unread ? { state: 'ready', unread: true } : null);
 
+/** A plain chat's badge as its Agents row wears it, or none once it's read and done. */
+const plainBadge = (c: Parameters<typeof plainChatState>[0]): Badge | null => {
+  const s = plainChatState(c);
+  return s.state === 'ready' && !s.unread ? null : s;
+};
+
 /** What the sidebar shows, kept for the tab strip, which names a favorite's page after its conversation. */
 let shownTabs: TabChat[] = [];
 const tabListeners = new Set<() => void>();
@@ -42,7 +48,8 @@ export function FavoritesNav({ canvas, captains }: { canvas: readonly Chat[] | n
   const source = useIntegrationsSource(), conn = useAgentConn();
   const capyChats = useCapyChatsFrom(need.capychat ? source : null, false).chats;
   const yoji = useAgentChats(need.yoji ? conn : null) ?? null, yojiOpen = useAgentChat(), agentTabs = useAgentTabs();
-  const rows = favoriteRows(list, { captains, canvas, capyChats, yoji });
+  const plain = usePlainChats(need.plain ? conn : null) ?? null;
+  const rows = favoriteRows(list, { captains, canvas, capyChats, yoji, plain });
   const [drop, setDrop] = useState<{ key: string; below: boolean } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; key: string } | null>(null);
   const shownOn = (r: FavoriteRow) => (r.kind === 'yoji' ? ui.agent && !ui.agentMin && yojiOpen === r.yoji._id : ui.page === 'chat' && ui.chat === r.key);
@@ -50,11 +57,12 @@ export function FavoritesNav({ canvas, captains }: { canvas: readonly Chat[] | n
     if (r.kind === 'captain') return <CaptainFace c={r.captain} size={size} plain />;
     if (r.kind === CANVAS) return <ChatFace source={CANVAS} size={size} />;
     if (r.kind === 'capychat') return <ChatFace source="capy" size={size} />;
+    if (r.kind === 'plain') return <ChatFace source="model" size={size} />;
     return <AgentMark size={size - 2} />;
   };
   const status = (r: FavoriteRow): ReactElement | null => {
     if (r.kind === 'yoji') return <Mark mark={chatMark(r.yoji._id, r.yoji, agentTabs, shownOn(r))} />;
-    const b = r.kind === 'captain' ? captainBadge(r.captain) : r.kind === CANVAS ? r.chat : capyChatBadge(r.capyChat);
+    const b = r.kind === 'captain' ? captainBadge(r.captain) : r.kind === CANVAS ? r.chat : r.kind === 'plain' ? plainBadge(r.plain) : capyChatBadge(r.capyChat);
     return b ? <ChatBadge chat={b} /> : null;
   };
   const tabsKey = rows.map((r) => `${r.key}\n${r.title}`).join('\n');
