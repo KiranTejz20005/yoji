@@ -864,7 +864,7 @@ export const authoredThreadReply = internalMutation({
       if (Number(latest.ts) * 1000 < Date.now() - 20 * 60_000) return null;
       if (Number(latest.ts) <= Math.max(Number(ts), Number(old.latest?.ts ?? 0))) return null;
       if (seenReply(old, latest.ts)) return ctx.db.patch(old._id, { latest }).then(() => null);
-      await ctx.db.patch(old._id, { latest, read: false, createdAt: Math.max(old.createdAt, Math.round(Number(latest.ts) * 1000)) });
+      await ctx.db.patch(old._id, { latest, read: false, createdAt: Math.max(old.createdAt, Math.round(Number(latest.ts) * 1000)), snoozedUntil: undefined });
       await nudgePush(ctx);
       return null;
     }

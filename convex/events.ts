@@ -149,7 +149,7 @@ export const settle = internalMutation({
     const row = await ctx.db.get(id);
     if (!row || row.heldUntil !== heldUntil) return null;
     const twin = await ctx.db.query('events').withIndex('by_event', (q) => q.eq('connectionId', row.connectionId).eq('eventId', event.eventId)).collect();
-    for (const t of twin) if (t._id !== id) await ctx.db.delete(t._id);
+    for (const t of twin) if (t._id !== id && t.calendarId === row.calendarId) await ctx.db.delete(t._id);
     await ctx.db.replace(id, { connectionId: row.connectionId, calendarId: row.calendarId, ...event, heldUntil: Date.now() + HOLD });
     return null;
   },

@@ -105,6 +105,39 @@ describe('Later', () => {
     expect((await row(dm))?.snoozedUntil).toBeUndefined();
   });
 
+  it('brings a snoozed authored Slack thread back when a new reply arrives, and leaves it snoozed for stale or seen replies', async () => {
+    const { t, conns, add, row } = await setup();
+    const root = ((Date.now() - HOUR) / 1000).toFixed(6);
+    const seenAt = Date.now() - 60_000;
+    const id = await add({ provider: 'slack', externalId: `T1:U1:C1:${root}`, kind: 'thread', title: 'Launch plan', context: '#launch', threadSeen: (seenAt / 1000).toFixed(6) } as never);
+    const until = Date.now() + HOUR;
+    await t.mutation(api.inbox.snooze, { ids: [id], until });
+    const reply = (ms: number, text: string) =>
+      t.mutation(internal.inbox.authoredThreadReply, {
+        connectionId: conns.slack, accountId: 'T1:U1', channel: 'C1', ts: root, title: 'Launch plan', author: 'Ana', context: '#launch', url: '',
+        latest: { ts: (ms / 1000).toFixed(6), author: 'Ana', text },
+      });
+
+    await reply(Date.now() - 30 * 60_000, 'earlier');
+    expect(await row(id)).toMatchObject({ read: true, snoozedUntil: until });
+
+    await reply(seenAt, 'already seen');
+    expect(await row(id)).toMatchObject({ read: true, snoozedUntil: until, latest: { text: 'already seen' } });
+
+    await reply(Date.now(), 'ready to ship');
+    expect(await row(id)).toMatchObject({ read: false, latest: { text: 'ready to ship' } });
+    expect((await row(id))?.snoozedUntil).toBeUndefined();
+    const listed = (await t.query(api.inbox.list, {})) as InboxItem[];
+    expect(filterInbox(listed, 'all').map((i) => i._id)).toEqual([id]);
+    expect(filterInbox(listed, 'all', null, 'later').map((i) => i._id)).toEqual([]);
+    expect(await t.query(api.inbox.unreadCount, {})).toBe(1);
+
+    await t.mutation(api.inbox.setRead, { ids: [id], read: true });
+    vi.advanceTimersByTime(HOUR);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await row(id)).toMatchObject({ read: true });
+  });
+
   it('keeps an old snoozed item in the list past the newest 300', async () => {
     const { t, add } = await setup();
     const old = await add({ provider: 'slack', externalId: 'T1:U1:C1:0.1', createdAt: 1 });

@@ -222,6 +222,35 @@ describe('events.create', () => {
     await expect(t.action(api.events.create, { calendar: cal, title: 'Coffee', start: NOW, end: NOW + 3_600_000 })).rejects.toThrow('Google Calendar 500: Backend Error');
     expect(await t.run((ctx) => ctx.db.query('events').collect())).toHaveLength(3);
   });
+
+  it('keeps copies of the same event on other calendars while still deduplicating same-calendar twins', async () => {
+    const { t, conn, cal, ev } = await setup();
+    const shared = await t.run(async (ctx) => {
+      await ctx.db.insert('calendars', { connectionId: conn, calendarId: 'team@example.com', name: 'Team', color: '#7986cb', enabled: true, primary: false, accessRole: 'reader' });
+      return ctx.db.insert('events', {
+        connectionId: conn, calendarId: 'team@example.com', eventId: 'ev1', title: 'Design review', allDay: false,
+        start: Date.parse('2026-10-15T16:00:00Z'), end: Date.parse('2026-10-15T17:00:00Z'), day: '2026-10-15', endDay: '2026-10-15',
+      });
+    });
+
+    google('PATCH', /events\/ev1$/, echo('ev1', { start: { dateTime: '2026-10-15T16:00:00Z' }, end: { dateTime: '2026-10-15T17:00:00Z' } }));
+    await t.action(api.events.update, { id: ev, title: 'Design review (moved)' });
+    expect(await row(t, ev)).toMatchObject({ calendarId: 'me@example.com', title: 'Design review (moved)' });
+    expect(await row(t, shared)).toMatchObject({ calendarId: 'team@example.com', eventId: 'ev1', title: 'Design review' });
+    const day = await t.query(api.events.range, { from: '2026-10-15', to: '2026-10-15' });
+    expect(day.map((e) => [e._id, e.title]).sort()).toEqual([[ev, 'Design review (moved)'], [shared, 'Design review']].sort());
+
+    const start = Date.parse('2026-10-16T20:00:00Z'), end = Date.parse('2026-10-16T21:00:00Z');
+    const [sameTwin, otherCopy] = await t.run(async (ctx) => [
+      await ctx.db.insert('events', { connectionId: conn, calendarId: 'me@example.com', eventId: 'new1', title: 'Coffee', allDay: false, start, end, day: '2026-10-16', endDay: '2026-10-16' }),
+      await ctx.db.insert('events', { connectionId: conn, calendarId: 'team@example.com', eventId: 'new1', title: 'Coffee', allDay: false, start, end, day: '2026-10-16', endDay: '2026-10-16' }),
+    ]);
+    google('POST', /calendars\/me%40example\.com\/events$/, echo('new1'));
+    const { id } = await t.action(api.events.create, { calendar: cal, title: 'Coffee', start, end });
+    expect(await row(t, id)).toMatchObject({ calendarId: 'me@example.com', eventId: 'new1', title: 'Coffee' });
+    expect(await row(t, sameTwin)).toBeNull();
+    expect(await row(t, otherCopy)).toMatchObject({ calendarId: 'team@example.com', eventId: 'new1', title: 'Coffee' });
+  });
 });
 
 describe('events.remove', () => {
