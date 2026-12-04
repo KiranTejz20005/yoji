@@ -27,6 +27,7 @@ import { getUI, toast, usePaneLive, type Picker } from './store';
 import { inSubmenu, subArrow, useSubmenu } from './layers/Submenu';
 import { inTextField } from './textField';
 import { openDocFile } from './attachFiles';
+import { openInSplit, useSplitShown } from './splitActions';
 import { openTab } from './Tabs';
 import { locale, t as tr } from '../../shared/i18n';
 import { useT } from '../../shared/i18n/react';
@@ -450,13 +451,14 @@ export function DocumentsView({ source, selectedDocumentId, onOpenDocument, onCl
       open(documentId);
     };
     return [
-      [{ label: t('docs.open'), icon: I.enter, run: () => open(documentId) }, { label: t('settings.rename'), icon: I.pencil, run: request('rename') }, { label: t('docs.duplicate'), icon: duplicateIcon, run: request('duplicate') }, { label: t('docs.moveTo'), icon: moveIcon, run: () => undefined, submenu: movePicker({ kind: 'document', id: documentId }, snapshot.documents.find((d) => d._id === documentId)?.folderId ?? null) }],
+      [{ label: t('docs.open'), icon: I.enter, run: () => open(documentId) }, { label: t('shell.split.open'), icon: I.split, run: () => openInSplit({ kind: 'document', id: documentId }) }, { label: t('settings.rename'), icon: I.pencil, run: request('rename') }, { label: t('docs.duplicate'), icon: duplicateIcon, run: request('duplicate') }, { label: t('docs.moveTo'), icon: moveIcon, run: () => undefined, submenu: movePicker({ kind: 'document', id: documentId }, snapshot.documents.find((d) => d._id === documentId)?.folderId ?? null) }],
       [{ label: t('settings.delete'), icon: trashIcon, danger: true, run: request('delete') }],
     ];
   };
   const alert = (error || snapshot.error || loaded.error) && <div className="docs-alert" role="alert"><span>{error || snapshot.error || loaded.error}</span><button aria-label={t('docs.dismissError')} onClick={() => setError(null)}>{I.x}</button></div>;
   const leaveTo = (target: string | null) => { goFolder(target); close(); };
   useEffect(() => {
+    if (!paneLive) return;
     const parent = loaded.document?.parentId;
     setLocalBack(id ? () => (parent && snapshot.documents.some((d) => d._id === parent) ? open(parent) : leaveTo(loaded.document?.folderId ?? null)) : folder ? () => goFolder(parentOf(folder)) : null);
     return () => setLocalBack(null);
@@ -526,7 +528,7 @@ export function DocumentsView({ source, selectedDocumentId, onOpenDocument, onCl
           const was = early?.id === (id ?? '') ? early : { id: id ?? '', text: '' };
           early = { ...was, pastes: [...(was.pastes ?? []), { text: data.getData('text/plain'), html: data.getData('text/html'), files: [...data.files] }] };
         }} /><span className="docs-skel" /><span className="docs-skel" /><span className="docs-skel" /></article></div>}
-      </> : <DocumentEditor key={`${source.scope}:${current._id}`} ref={editor} document={current} rename={requestedAction?.kind === 'rename' && requestedAction.id === current._id} source={source} now={now} crumbs={crumbs} onMenu={showMenu} onDelete={() => setDeleting(true)} onSaveCopy={saveCopy} busy={busy} onOpenPage={(next, created) => { if (created) setRequestedAction({ id: next, kind: 'rename' }); open(next); }}>
+      </> : <DocumentEditor key={`${source.scope}:${current._id}`} ref={editor} document={current} rename={requestedAction?.kind === 'rename' && requestedAction.id === current._id} source={source} now={now} crumbs={crumbs} onMenu={showMenu} onDelete={() => setDeleting(true)} onSaveCopy={saveCopy} onSplit={() => openInSplit({ kind: 'document', id: current._id })} busy={busy} onOpenPage={(next, created) => { if (created) setRequestedAction({ id: next, kind: 'rename' }); open(next); }}>
         {alert}
         {loaded.missing && <div className="docs-alert" role="alert"><span>{t('docs.deletedElsewhere')}</span><button onClick={saveCopy} disabled={busy}>{t('docs.saveCopy')}</button></div>}
       </DocumentEditor>}
@@ -600,6 +602,48 @@ function DocumentMenu({ menu, onClose }: { menu: MenuState; onClose: () => void 
   </div>{sub.card}</>, globalThis.document.body);
 }
 
+/**
+ * The Documents editor on its own, for a document kept somewhere other than the Documents page (the Resources page's
+ * notes, through noteSource). `crumbs` draws its header; deleting and copying are the caller's.
+ */
+export function DocumentSheet({ source, id, crumbs, onDelete, onSaveCopy }: { source: DocumentsSource; id: string; crumbs: (title: ReactNode) => ReactElement; onDelete: () => void; onSaveCopy: (draft: DocumentDraft) => void }): ReactElement {
+  const t = useT(), now = useNow();
+  const [loaded, setLoaded] = useState<{ document: DocumentRecord | null; missing: boolean; error: string | null }>({ document: null, missing: false, error: null });
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const editor = useRef<EditorHandle>(null);
+  useEffect(() => {
+    setLoaded({ document: null, missing: false, error: null });
+    setMenu(null);
+    return source.watch(id, (document, watchError) => {
+      setLoaded((previous) => ({ document: document ?? previous.document, missing: !document && !watchError, error: watchError ?? null }));
+    });
+  }, [source, id]);
+  const showMenu: OpenMenu = (event, sections) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const trigger = event.type === 'contextmenu' ? null : event.currentTarget;
+    const rect = trigger?.getBoundingClientRect();
+    const at = { x: rect ? rect.right - 200 : event.clientX, y: rect ? rect.bottom + 4 : event.clientY };
+    setMenu((previous) => (trigger && previous?.trigger === trigger ? null : { ...at, sections, trigger }));
+  };
+  const current = loaded.document;
+  return (
+    <section className="view documents-view">
+      {!current ? (
+        <>
+          <div className="vh">{crumbs(t('docs.untitled'))}</div>
+          <div className="docs-canvas"><article className="docs-page docs-loading" aria-busy="true"><span className="docs-skel" /><span className="docs-skel" /><span className="docs-skel" /></article></div>
+        </>
+      ) : (
+        <DocumentEditor key={`${source.scope}:${current._id}`} ref={editor} document={current} source={source} now={now} crumbs={crumbs} onMenu={showMenu} onOpenPage={() => undefined} onDelete={onDelete} onSaveCopy={() => onSaveCopy(editor.current?.draft() ?? { title: current.title, content: current.content })} busy={false}>
+          {loaded.missing && <div className="docs-alert" role="alert"><span>{t('docs.deletedElsewhere')}</span></div>}
+        </DocumentEditor>
+      )}
+      {menu && <DocumentMenu menu={menu} onClose={() => setMenu(null)} />}
+    </section>
+  );
+}
+
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -625,10 +669,11 @@ function initialDraft(scope: string, document: DocumentRecord): { draft: Documen
   return null;
 }
 
-interface DocumentEditorProps { document: DocumentRecord; rename?: boolean; source: DocumentsSource; now: number; onOpenPage: (id: string, created?: boolean) => void; crumbs: (title: ReactNode) => ReactElement; onMenu: OpenMenu; onDelete: () => void; onSaveCopy: () => void; busy: boolean; children?: ReactNode }
+interface DocumentEditorProps { document: DocumentRecord; rename?: boolean; source: DocumentsSource; now: number; onOpenPage: (id: string, created?: boolean) => void; crumbs: (title: ReactNode) => ReactElement; onMenu: OpenMenu; onDelete: () => void; onSaveCopy: () => void; onSplit?: () => void; busy: boolean; children?: ReactNode }
 
-const DocumentEditor = forwardRef<EditorHandle, DocumentEditorProps>(function DocumentEditor({ document, rename, source, now, onOpenPage, crumbs, onMenu, onDelete, onSaveCopy, busy, children }, ref) {
+const DocumentEditor = forwardRef<EditorHandle, DocumentEditorProps>(function DocumentEditor({ document, rename, source, now, onOpenPage, crumbs, onMenu, onDelete, onSaveCopy, onSplit, busy, children }, ref) {
   const t = useT();
+  const splitShown = useSplitShown();
   const [slash, setSlash] = useState<SlashState | null>(null), [, redraw] = useState(0), [linkOpen, setLinkOpen] = useState(false);
   const [mention, setMention] = useState<MentionState | null>(null);
   const [recovery] = useState(() => initialDraft(source.scope, document));
@@ -811,7 +856,7 @@ const DocumentEditor = forwardRef<EditorHandle, DocumentEditorProps>(function Do
     openQuick('todo', { ...textTaskDraft(picked.text), pending: aiTextDraft(getIntegrationsSource(), picked.text, title.trim() || t('docs.untitled')), onCreated: picked.place });
   };
   const actions: MenuAction[][] = [
-    [{ label: t('docs.duplicate'), icon: duplicateIcon, run: onSaveCopy }, { label: t('docs.copyText'), icon: copyIcon, run: () => {
+    [...(onSplit ? [{ label: t('shell.split.open'), icon: I.split, run: onSplit }] : []), { label: t('docs.duplicate'), icon: duplicateIcon, run: onSaveCopy }, { label: t('docs.copyText'), icon: copyIcon, run: () => {
       if (!editor) return;
       void navigator.clipboard.writeText(`${title.trim() || t('docs.untitled')}\n\n${editor.getText({ blockSeparator: '\n\n' })}`).then(() => toast(t('docs.copiedText'), false, 'success'), () => toast(t('docs.copyTextFailed'), false, 'error'));
     } }, { label: t('docs.copyMarkdown'), icon: markdownIcon, run: () => copyMarkdown(wholeMarkdown(), 'document') }],
@@ -824,6 +869,7 @@ const DocumentEditor = forwardRef<EditorHandle, DocumentEditorProps>(function Do
       {crumbs(title.trim() || t('docs.untitled'))}
       <span className="sp" />
       <span className="docs-edited" title={slow ? t(onThis('docs.waitingSync', 'docs.waitingSyncPc', 'docs.waitingSyncComputer')) : new Date(document.updatedAt).toLocaleString(locale())}>{save.state === 'error' ? t('docs.notSaved') : slow ? t(onThis('docs.savedOnMac', 'docs.savedOnPc', 'docs.savedOnComputer')) : t('docs.edited', { when: save.dirty ? t('time.justNow') : since(document.updatedAt, now) })}</span>
+      {onSplit && !splitShown ? <button className="btn ghost icon" aria-label={t('shell.split.open')} title={t('shell.split.open')} disabled={busy} onClick={onSplit}>{I.split}</button> : null}
       <MarkdownToggle raw={raw} onToggle={toggleRaw} />
       <button className="btn ghost icon" aria-label={tr('docs.actions')} aria-haspopup="menu" disabled={busy} onClick={(event) => onMenu(event, actions)}>{I.dots}</button>
     </div>

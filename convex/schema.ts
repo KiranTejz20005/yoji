@@ -6,7 +6,10 @@ import { documentFields, documentSummaryFields, folderFields } from './documents
 import { integrationTables } from './integrationsSchema';
 import { agentTables } from './agentSchema';
 import { modelProviderFields } from './models';
+import { localRunFields } from './localAgent';
 import { fileFolderFields, libraryFileFields } from './library';
+import { linkFolderFields, resourceLinkFields } from './links';
+import { resourceCommentFields, resourceFileFields, resourceNoteFields } from './resources';
 import { toolSourceFields } from './toolSources';
 
 export default defineSchema({
@@ -57,6 +60,14 @@ export default defineSchema({
   folders: defineTable(folderFields).index('by_parent', ['parentId']),
   /** The Files tab's folders and files (convex/library.ts). */
   fileFolders: defineTable(fileFolderFields),
+  /** The Links tab's pasted links, filed by what they are useful for (convex/links.ts). */
+  resourceLinks: defineTable(resourceLinkFields),
+  /** Renames and colours for the Links tab's built-in folders, and the folders you made (convex/links.ts). */
+  /** Files, notes and comments on the Resources page (convex/resources.ts). */
+  resourceFiles: defineTable(resourceFileFields).index('by_folder', ['folder']),
+  resourceNotes: defineTable(resourceNoteFields).index('by_folder', ['folder']),
+  resourceComments: defineTable(resourceCommentFields).index('by_item', ['kind', 'itemId']),
+  linkFolders: defineTable(linkFolderFields).index('by_key', ['key']),
   projectFiles: defineTable(libraryFileFields).index('by_folder', ['folderId']).index('by_project', ['projectId']),
   tasks: defineTable(taskFields).index('by_num', ['num']).index('by_session', ['sessionId']),
   sessions: defineTable(sessionFields).index('by_day', ['day']),
@@ -68,6 +79,8 @@ export default defineSchema({
   counters: defineTable({ name: v.string(), value: v.number() }).index('by_name', ['name']),
   /** Model providers connected in Settings → Models (convex/models.ts). */
   modelProviders: defineTable(modelProviderFields).index('by_active', ['active']),
+  /** Replies relayed to a coding agent on the user's computer through the desktop app (convex/localAgent.ts). */
+  localRuns: defineTable(localRunFields).index('by_status', ['status']),
   /** Speech-to-text keys connected in Settings › Integrations (convex/voice.ts), sealed (tokens.ts). */
   voiceKeys: defineTable({ service: v.literal('elevenlabs'), apiKey: v.string(), createdAt: v.number() }).index('by_service', ['service']),
   /** The Firecrawl key plain Chats search the web on (convex/webSearch.ts), sealed (tokens.ts). */

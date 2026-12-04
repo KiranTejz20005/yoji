@@ -7,6 +7,7 @@ import { tabsStore } from './tabsStore';
 import { useModel } from './data';
 import { fileName, filePathOf, isFileDocument } from './MarkdownView';
 import { splitDragCancel, splitDragDrop, splitDragMove, splitDragOn, usePairedTab } from './splitBridge';
+import { toggleSplit, useSplitShown } from './splitActions';
 import './Tabs.css';
 import { keyCap, keyText } from './platform';
 import { useT } from '../../shared/i18n/react';
@@ -118,6 +119,7 @@ export function Tabs({ onNavigate, documents = [], chats = [], shortcutsEnabled 
   const history = useTabsHistory();
   const hasLocalBack = useLocalBack();
   const paired = usePairedTab();
+  const splitShown = useSplitShown();
   const [drag, setDrag] = useState<TabDrag | null>(null);
   const root = useRef<HTMLDivElement>(null), strip = useRef<HTMLDivElement>(null), dragRef = useRef<TabDrag | null>(null), justDragged = useRef(false);
   const navigate = useRef(onNavigate);
@@ -128,6 +130,7 @@ export function Tabs({ onNavigate, documents = [], chats = [], shortcutsEnabled 
     { route: { kind: 'agents' }, title: t('tasks.place.agents'), icon: <GridIcon size={14} /> },
     { route: { kind: 'cal' }, title: t('tasks.place.calendar'), icon: I.cal },
     { route: { kind: 'documents' }, title: t('tasks.place.documents'), icon: documentIcon },
+    { route: { kind: 'resources' }, title: t('links.place'), icon: I.link },
     { route: { kind: 'settings' }, title: t('settings.title'), icon: I.gear },
     ...m.projects.map((p): Destination => ({ route: { kind: 'project', id: p._id }, title: p.name, icon: <ProjectIcon c={p.color} icon={p.icon} /> })),
     ...documents.map((d): Destination => ({ route: { kind: 'document', id: d._id }, title: d.title || t('shell.tabs.untitledDoc'), icon: documentIcon })),
@@ -289,6 +292,7 @@ export function Tabs({ onNavigate, documents = [], chats = [], shortcutsEnabled 
         })}
       </div>
       <button className="tabs-add" aria-label={t('shell.tabs.duplicate')} title={keyText(`${t('shell.tabs.duplicate')}  ⌘T`)} onClick={duplicateTab}>{I.plus}</button>
+      <button type="button" className={`tabs-split ${splitShown ? 'on' : ''}`} aria-label={t(splitShown ? 'shell.split.close' : 'shell.split.toggle')} aria-pressed={splitShown} title={t(splitShown ? 'shell.split.close' : 'shell.split.toggle')} onClick={toggleSplit}>{I.split}</button>
       <div className="tabs-drag" />
       {onToggleFlight ? <button type="button" className={`tabs-flight ${flightOpen ? 'on' : ''}`} aria-label={flightOpen ? t('shell.tabs.hideFlight') : t('shell.tabs.showFlight')} aria-expanded={flightOpen} title={`${flightOpen ? t('shell.tabs.hideFlight') : t('shell.tabs.showFlight')}  F`} onClick={onToggleFlight}>{I.flight}</button> : null}
     </div>

@@ -405,6 +405,8 @@ export default {
   'shell.split.tab': 'Tab',
   'shell.split.focused': '{title} (aktiv)',
   'shell.split.grip': 'Ziehen zum Bewegen, oder zurück in die Tableiste, um die geteilte Ansicht zu schließen',
+  'shell.split.open': 'In geteilter Ansicht öffnen',
+  'shell.split.toggle': 'Geteilte Ansicht',
   'shell.split.close': 'Geteilte Ansicht schließen',
   'shell.split.resize': 'Geteilte Ansicht anpassen',
   'shell.split.divider': 'Ziehen zum Anpassen, doppelklicken für zwei gleiche Hälften',

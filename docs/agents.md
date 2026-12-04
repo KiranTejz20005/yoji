@@ -41,6 +41,12 @@ yoji Agent asks every model for one JSON object per step, on every route. Models
 
 Each reply, in yoji Agent and in Chats, runs on your Convex deployment as one scheduled run, so leaving the chat, switching tabs or closing the app never stops it, and it is there when you come back. If that run ends without finishing its reply (a deploy, a crash, Convex's ten-minute limit), the reply shows "This reply stopped before it finished. Ask again?" straight away, your next message goes through instead of waiting behind it, and the server marks it as stopped within 11 minutes (`convex/turns.ts`).
 
+### Local agents (Claude Code, OpenCode)
+
+Settings → Chats → Local agents uses a coding agent already installed and signed in on your computer instead of an API key. Install [Claude Code](https://docs.claude.com/en/docs/claude-code) (`npm i -g @anthropic-ai/claude-code`) or [OpenCode](https://opencode.ai) (`npm i -g opencode-ai`), sign in once in a terminal, then press Use. The card shows whether yoji found the program and its version.
+
+A deployment can't reach your computer, so each reply is relayed (`convex/localAgent.ts`): the turn queues a run, the yoji desktop app claims it, runs the agent once with the conversation on stdin and no tools allowed, in an empty temp folder (`src/main/localAgents.ts`), and writes the answer back. Replies therefore only work while the desktop app is open on that computer; otherwise the chat says so after 45 seconds. Replies are text only, so attached images and files are named but not sent. The model is optional: Claude Code takes `default`, `opus`, `sonnet` or `haiku`, OpenCode takes `provider/model`.
+
 ### Web search in Chats
 
 Plain chats in Agents › Chats can search the web and read pages on every model, through [Firecrawl](https://firecrawl.dev). Add a Firecrawl key in Settings › Chats, or set `FIRECRAWL_API_KEY` on the deployment ([self-hosting.md](self-hosting.md#deployment-environment)). Web search is on while a key is there, and the switch in Settings › Chats turns it off.

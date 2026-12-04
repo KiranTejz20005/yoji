@@ -106,8 +106,12 @@ export interface Profile {
 export type { DateFilter, Filters, Grouping, Layout, Ordering } from '../../shared/tasksModel';
 export { NO_FILTERS };
 
+export type ResourceView =
+  | { kind: 'file' | 'note'; id: string }
+  | { kind: 'panel'; itemKind: 'link' | 'file'; id: string };
+
 export interface UI {
-  page: 'tasks' | 'cal' | 'documents' | 'inbox' | 'agents' | 'task' | 'settings' | 'chat';
+  page: 'tasks' | 'cal' | 'documents' | 'inbox' | 'agents' | 'resources' | 'task' | 'settings' | 'chat';
   document: string | null;
   /** The conversation (its Agents key) a chat page shows on its own, opened from Favorites. */
   chat: string | null;
@@ -143,6 +147,10 @@ export interface UI {
   filesTab: boolean;
   /** The file the viewer has open on the Files tab. */
   fileOpen: string | null;
+  /** The folder currently open on the Resources page. */
+  resourceFolder: string | null;
+  /** The file, note, or side panel currently open on the Resources page. */
+  resourceView: ResourceView | null;
   collapsed: Record<string, boolean>;
   /** The task whose page is open. */
   detail: string | null;
@@ -314,6 +322,8 @@ let state: UI = {
   project: null,
   filesTab: false,
   fileOpen: null,
+  resourceFolder: null,
+  resourceView: null,
   document: null,
   chat: null,
   collapsed: { 's-backlog': true, 's-done': true, 's-canceled': true, backlog: true, done: true, canceled: true },

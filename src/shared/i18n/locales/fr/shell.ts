@@ -406,6 +406,8 @@ export default {
   'shell.split.tab': 'Onglet',
   'shell.split.focused': '{title} (actif)',
   'shell.split.grip': 'Faites glisser pour déplacer, ou vers la barre d’onglets pour fermer la vue partagée',
+  'shell.split.open': 'Ouvrir en vue partagée',
+  'shell.split.toggle': 'Vue partagée',
   'shell.split.close': 'Fermer la vue partagée',
   'shell.split.resize': 'Redimensionner la vue partagée',
   'shell.split.divider': 'Faites glisser pour redimensionner, double-cliquez pour partager à parts égales',

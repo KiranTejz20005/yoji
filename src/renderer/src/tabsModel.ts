@@ -1,6 +1,6 @@
 /** `copy` tells apart tabs that show the same page; the first such tab has none, duplicates count up from 2. */
 export type PageRoute =
-  | { kind: 'tasks' | 'cal' | 'documents' | 'inbox' | 'agents' | 'settings'; copy?: number }
+  | { kind: 'tasks' | 'cal' | 'documents' | 'inbox' | 'agents' | 'resources' | 'settings'; copy?: number }
   | { kind: 'project' | 'document' | 'chat'; id: string; copy?: number };
 
 /** A task page remembers the page it was opened from, so Escape can go back to it. */
@@ -142,7 +142,7 @@ const withCopy = <T extends TabRoute>(route: T, value: object): T =>
 function parsePage(value: unknown): PageRoute | null {
   if (!value || typeof value !== 'object' || !('kind' in value)) return null;
   const { kind } = value;
-  if (kind === 'tasks' || kind === 'cal' || kind === 'documents' || kind === 'inbox' || kind === 'agents') return withCopy({ kind }, value);
+  if (kind === 'tasks' || kind === 'cal' || kind === 'documents' || kind === 'inbox' || kind === 'agents' || kind === 'resources') return withCopy({ kind }, value);
   if (kind === 'settings') return { kind };
   if ((kind === 'project' || kind === 'document' || kind === 'chat') && 'id' in value && typeof value.id === 'string' && value.id.trim()) return withCopy({ kind, id: value.id }, value);
   return null;
@@ -225,7 +225,7 @@ export function createTabsStore(storage?: Pick<Storage, 'getItem' | 'setItem'>) 
   let history = [activeRoute(state)], cursor = 0;
   let historyState = { canBack: false, canForward: false };
   const listeners = new Set<() => void>();
-  const update = (next: TabsState, track = true): void => {
+  const update = (next: TabsState, track = true, initialView?: TabView): void => {
     if (state === next) return;
     if (track && routeKey(activeRoute(state)) !== routeKey(activeRoute(next))) {
       history = [...history.slice(0, cursor + 1), activeRoute(next)].slice(-50);
@@ -234,7 +234,8 @@ export function createTabsStore(storage?: Pick<Storage, 'getItem' | 'setItem'>) 
     historyState = { canBack: cursor > 0, canForward: cursor < history.length - 1 };
     const switched = next.active !== state.active && state.tabs.some((tab) => routeKey(tab) === next.active);
     views = carryViews(state, next, views);
-    pendingView = switched ? views[next.active] : undefined;
+    if (initialView) views = { ...views, [next.active]: initialView };
+    pendingView = initialView ?? (switched ? views[next.active] : undefined);
     state = next;
     saveViews();
     try {
@@ -272,7 +273,7 @@ export function createTabsStore(storage?: Pick<Storage, 'getItem' | 'setItem'>) 
     close: (key?: string) => update(closeTab(state, key)),
     openTask: (id: string) => update(openTaskRoute(state, id)),
     duplicate: (key?: string) => update(duplicateTab(state, key)),
-    newTab: (route: TabRoute) => update(newTab(state, route)),
+    newTab: (route: TabRoute, view?: TabView) => update(newTab(state, route), true, view),
     move: (key: string, index: number) => update(moveTab(state, key, index)),
     back: () => {
       const next = backRoute(state);

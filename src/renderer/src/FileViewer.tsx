@@ -13,7 +13,8 @@ import { FileTile, openFile } from './attachFiles';
 import { downloadFile } from './download';
 import { I } from './icons';
 import { bridge } from './platform';
-import { toast } from './store';
+import { useSplitShown } from './splitActions';
+import { toast, usePaneLive } from './store';
 
 type Loaded<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'failed' };
 const loading = { state: 'loading' } as const;
@@ -99,7 +100,7 @@ function PdfPage({ doc, n, count }: { doc: PDFDocumentProxy; n: number; count: n
 }
 
 /** A text file's words, or why they aren't shown. */
-function TextBody({ file }: { file: LibraryFileRow }): ReactElement {
+function TextBody({ file }: { file: Pick<LibraryFileRow, 'name' | 'type' | 'size' | 'url'> }): ReactElement {
   const [text, setText] = useState<Loaded<string>>(loading);
   const t2 = useT();
   const url = file.url;
@@ -135,8 +136,13 @@ export const openInApp = (f: Pick<LibraryFileRow, 'name' | 'url'>): void => {
 };
 
 /** The viewer over the Files tab. `files` is the list it was opened from, which the arrow keys step through. */
-export function FileViewer({ file, files, onOpen, onClose }: { file: LibraryFileRow; files: readonly LibraryFileRow[]; onOpen: (id: string) => void; onClose: () => void }): ReactElement {
+/** What the viewer needs of a file: the Files tab's rows and the Resources page's both fit. */
+export type ViewerFile = Pick<LibraryFileRow, 'name' | 'type' | 'size' | 'createdAt' | 'url'> & { _id: string };
+
+export function FileViewer({ file, files, onOpen, onClose, onSplit }: { file: ViewerFile; files: readonly ViewerFile[]; onOpen: (id: string) => void; onClose: () => void; onSplit?: () => void }): ReactElement {
   const t2 = useT();
+  const paneLive = usePaneLive();
+  const splitShown = useSplitShown();
   const root = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(true);
   const kind = viewerKind(file), ids = files.map((f) => f._id);
@@ -144,9 +150,26 @@ export function FileViewer({ file, files, onOpen, onClose }: { file: LibraryFile
     const next = neighbour(ids, file._id, d);
     if (next) onOpen(next);
   }, [ids, file._id, onOpen]);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const liveRef = useRef(paneLive);
+  liveRef.current = paneLive;
   useEffect(() => setFit(true), [file._id]);
   useEffect(() => {
-    root.current?.focus();
+    if (paneLive) root.current?.focus();
+  }, [paneLive]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!liveRef.current) return;
+      if (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), closeRef.current());
+      else if (e.key === 'ArrowRight') (e.preventDefault(), stepRef.current(1));
+      else if (e.key === 'ArrowLeft') (e.preventDefault(), stepRef.current(-1));
+    };
+    document.addEventListener('keydown', key, true);
+    return () => document.removeEventListener('keydown', key, true);
   }, []);
   const at = ids.indexOf(file._id);
   const body = !file.url ? <p className="fv-note">{t2('files.previewFailed')}</p>
@@ -166,34 +189,31 @@ export function FileViewer({ file, files, onOpen, onClose }: { file: LibraryFile
       </div>
     );
   return (
-    <div
-      ref={root}
-      className="fv"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t2('files.viewer', { name: file.name })}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-        if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), onClose());
-        else if (e.key === 'ArrowRight') (e.preventDefault(), step(1));
-        else if (e.key === 'ArrowLeft') (e.preventDefault(), step(-1));
-      }}
-    >
-      <div className="fv-bar">
-        <div className="fv-title">
-          <b title={file.name}>{file.name}</b>
-          <span>{fileLabel(file)} · {fileSize(file.size)}{ids.length > 1 ? ` · ${at + 1} / ${ids.length}` : ''}</span>
+    <div className="fl-viewer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        ref={root}
+        className="fv-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t2('files.viewer', { name: file.name })}
+        tabIndex={-1}
+      >
+        <div className="fv-bar">
+          <div className="fv-title">
+            <b title={file.name}>{file.name}</b>
+            <span>{fileLabel(file)} · {fileSize(file.size)}{ids.length > 1 ? ` · ${at + 1} / ${ids.length}` : ''}</span>
+          </div>
+          <span className="sp" />
+          {onSplit && !splitShown ? <button className="btn ghost" onClick={onSplit}>{I.split}<span>{t2('shell.split.open')}</span></button> : null}
+          {kind !== 'other' ? <button className="btn ghost" onClick={() => openInApp(file)}>{I.external}<span>{t2('files.openApp')}</span></button> : null}
+          <button className="btn ghost" onClick={() => saveFile(file)}>{I.download}<span>{t2('files.download')}</span></button>
+          <button className="btn ghost icon" aria-label={t2('files.close')} title={t2('files.close')} onClick={onClose}>{I.x}</button>
         </div>
-        <span className="sp" />
-        {kind !== 'other' ? <button className="btn ghost" onClick={() => openInApp(file)}>{I.external}<span>{t2('files.openApp')}</span></button> : null}
-        <button className="btn ghost" onClick={() => saveFile(file)}>{I.download}<span>{t2('files.download')}</span></button>
-        <button className="btn ghost icon" aria-label={t2('files.close')} title={t2('files.close')} onClick={onClose}>{I.x}</button>
-      </div>
-      <div className="fv-body" onClick={(e) => e.target === e.currentTarget && onClose()}>
-        {ids.length > 1 ? <button className="fv-nav prev" aria-label={t2('files.prev')} title={t2('files.prev')} onClick={() => step(-1)}>{I.left}</button> : null}
-        <div className={`fv-stage ${kind}`} key={file._id}>{body}</div>
-        {ids.length > 1 ? <button className="fv-nav next" aria-label={t2('files.next')} title={t2('files.next')} onClick={() => step(1)}>{I.right}</button> : null}
+        <div className="fv-body">
+          {ids.length > 1 ? <button className="fv-nav prev" aria-label={t2('files.prev')} title={t2('files.prev')} onClick={() => step(-1)}>{I.left}</button> : null}
+          <div className={`fv-stage ${kind}`} key={file._id}>{body}</div>
+          {ids.length > 1 ? <button className="fv-nav next" aria-label={t2('files.next')} title={t2('files.next')} onClick={() => step(1)}>{I.right}</button> : null}
+        </div>
       </div>
     </div>
   );

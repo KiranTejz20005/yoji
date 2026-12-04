@@ -777,7 +777,8 @@ a.lchip[href]:hover{background:var(--sec-h);color:var(--text)}
 .drow{display:flex;align-items:center;justify-content:space-between;min-height:32px;padding:0 4px}
 .dk{font-size:12.5px;color:var(--text-2)}
 .dsec2>.dk{padding:4px 4px 6px}
-.dsel{height:26px;min-width:126px;padding:0 8px;border-radius:7px;background:var(--sec);border:1px solid var(--b1);color:var(--text);font:inherit;font-size:12px}
+.dsel{height:26px;min-width:126px;padding:0 8px;border-radius:7px;background:var(--sec);border:1px solid var(--b1);color:var(--text);font:inherit;font-size:12px;color-scheme:var(--scheme)}
+.dsel option{background:var(--section);color:var(--text)}
 .dsel:hover{background:var(--sec-h)}
 .dprops{display:flex;flex-wrap:wrap;gap:5px;padding:0 4px 4px}
 .dprop{height:26px;padding:0 10px;border-radius:13px;border:1px solid var(--b2);font-size:12px;color:var(--text-3)}
@@ -885,7 +886,7 @@ a.lchip[href]:hover{background:var(--sec-h);color:var(--text)}
 .fbody{display:flex;align-items:center;gap:6px;padding:0 8px}
 .fbody:hover,.fx:hover{background:var(--section)}
 .fk{color:var(--text-3)}
-.fv{color:var(--text);display:inline-flex;align-items:center;gap:5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fchip .fv{color:var(--text);display:inline-flex;align-items:center;gap:5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fx{width:24px;display:grid;place-items:center;color:var(--text-3);border-left:1px solid var(--b1)}
 .fx svg{width:10px;height:10px}
 .fadd{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--text-3);border:1px dashed var(--b2)}

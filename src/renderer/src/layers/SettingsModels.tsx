@@ -1,8 +1,9 @@
 // Settings › Chats' providers: the ones you added, each with Remove, and a short form to add one. A key is checked by
 // listing its models and connected on the model it suggests, then stored encrypted on the deployment
 // (convex/models.ts); the default chat model picker lists every model a provider offers.
-import { useState, type ReactElement } from 'react';
-import { modelCheck, modelConnect, modelRemove, useModelStatus, type AgentConn, type ModelKind, type ModelStatus } from '../../../shared/agentClient';
+import { useEffect, useState, type ReactElement } from 'react';
+import { bridge } from '../platform';
+import { modelCheck, modelConnect, modelConnectLocal, modelRemove, useModelStatus, type AgentConn, type ModelKind, type ModelStatus } from '../../../shared/agentClient';
 import { errorText, useAgentConn } from '../data';
 import { toast } from '../store';
 import { ConfirmDisconnect } from './SettingsIntegrations';
@@ -57,6 +58,65 @@ function ProviderRow({ p, conn }: { p: Provider; conn: AgentConn }): ReactElemen
         />
       ) : null}
     </div>
+  );
+}
+
+const LOCAL: { id: 'claude' | 'opencode'; name: string; hint: string; choices?: string[] }[] = [
+  { id: 'claude', name: 'Claude Code', hint: '', choices: ['default', 'opus', 'sonnet', 'haiku'] },
+  { id: 'opencode', name: 'OpenCode', hint: 'provider/model (optional)' },
+];
+
+/** Claude Code and OpenCode on this computer: found by the desktop app, used under their own sign-in, no key. */
+export function LocalAgents(): ReactElement | null {
+  const conn = useAgentConn(), status = useModelStatus(conn), t = useT();
+  const [found, setFound] = useState<Awaited<ReturnType<typeof bridge.detectLocalAgents>> | null>(null);
+  const [models, setModels] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void bridge.detectLocalAgents().then((r) => live && setFound(r), () => live && setFound([]));
+    return () => { live = false; };
+  }, []);
+  if (!conn) return null;
+  const use = async (agent: 'claude' | 'opencode', name: string) => {
+    setBusy(agent);
+    try {
+      await modelConnectLocal(conn, agent, models[agent]);
+      toast(t('settings.local.added', { name }), false, 'success');
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      <h2 className="st-h2">{t('settings.local.title')}</h2>
+      <div className="st-card">
+        <div className="st-row"><div className="st-rt"><span>{t('settings.local.desc')}</span></div></div>
+        {LOCAL.map((a) => {
+          const s = found?.find((f) => f.agent === a.id), on = status?.providers.find((p) => p.kind === 'local' && p.agent === a.id);
+          return (
+            <div className="st-row" key={a.id}>
+              <div className="st-rt">
+                <b>{a.name}</b>
+                <span>{!found ? t('settings.local.checking') : s?.installed ? t('settings.local.found', { version: s.version ?? '' }) : t('settings.local.missing', { name: a.name })}</span>
+              </div>
+              <div className="st-rc">
+                {a.choices ? (
+                  <select className="dsel" aria-label={t('settings.model')} value={models[a.id] ?? 'default'} onChange={(e) => setModels({ ...models, [a.id]: e.target.value })}>
+                    {a.choices.map((c) => <option key={c} value={c}>{c === 'default' ? t('settings.local.default') : c}</option>)}
+                  </select>
+                ) : (
+                  <input className="st-in" value={models[a.id] ?? ''} spellCheck={false} aria-label={t('settings.model')} placeholder={a.hint} onChange={(e) => setModels({ ...models, [a.id]: e.target.value })} />
+                )}
+                <button className="btn pri" disabled={busy !== null || (found !== null && !s?.installed)} onClick={() => void use(a.id, a.name)}>{t(on?.active ? 'settings.local.active' : 'settings.local.use')}</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 

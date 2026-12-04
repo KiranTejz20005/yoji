@@ -26,6 +26,10 @@
 .tabs-close:hover,.tabs-close:focus-visible{background:var(--sec-h);color:var(--text)}
 .tabs-add{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;color:var(--icon)}
 .tabs-add:hover,.tabs-add.on{background:var(--sec);color:var(--text)}
+.tabs-split{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;color:var(--icon)}
+.tabs-split:hover,.tabs-split.on{background:var(--sec);color:var(--text)}
+:where(:root:not(.pointer)) .tabs-split:focus-visible{box-shadow:var(--focus-ring)}
+.mac .tabs-split,.os-windows .tabs-split{-webkit-app-region:no-drag}
 .tabs-scroll.dragging .tabs-tab{transition:transform var(--dur-fast) var(--ease-standard)}
 .tabs-scroll.dragging .tabs-tab:not(.lifted):hover{background:var(--section);color:var(--text-3)}
 .tabs-scroll.dragging .tabs-tab.on:not(.lifted){background:var(--sec);color:var(--text)}

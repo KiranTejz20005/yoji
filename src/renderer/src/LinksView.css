@@ -1,0 +1,174 @@
+/* The Resources page (LinksView.tsx). Builds on the Files tab's .fl page, search and menu styles. */
+.lk{width:100%;max-width:1120px;margin:0 auto;gap:20px}
+.lk-head{display:flex;align-items:flex-end;gap:16px}
+.lk-head>div{flex:1;min-width:0}
+.lk-head h1{margin:0;font-size:22px;font-weight:650;letter-spacing:-.01em}
+.lk-head p{margin:3px 0 0;color:var(--text-3);font-size:13px}
+.lk-head .fl-search{min-width:240px}
+.lk-clear{display:inline-flex;color:var(--text-3);border-radius:5px}
+.lk-clear:hover{color:var(--text)}
+
+/* The paste box. */
+.lk-paste{border-radius:16px;background:var(--panel);border:1px solid var(--b1);padding:12px;display:flex;flex-direction:column;gap:10px;transition:border-color var(--dur-fast) var(--ease-standard)}
+.lk-paste:focus-within{border-color:color-mix(in oklab,var(--acc) 55%,var(--b1))}
+.lk-paste-box{display:flex;gap:10px;align-items:flex-start;border-radius:11px;background:var(--well);padding:10px 12px}
+.lk-paste-ic{display:inline-flex;color:var(--text-3);margin-top:2px}
+.lk-paste textarea{flex:1;min-width:0;resize:none;max-height:180px;background:none;border:0;outline:0;color:var(--text);font:13.5px/1.5 inherit;font-family:inherit}
+.lk-found{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.lk-found li{display:inline-flex;align-items:center;gap:8px;max-width:100%;height:26px;padding:0 10px;border-radius:13px;background:color-mix(in oklab,var(--fc) 14%,var(--well));font-size:12px;animation:lk-pop var(--dur-base) var(--ease-enter) both}
+.lk-found li.more{background:var(--well);color:var(--text-3)}
+.lk-found-url{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.lk-found-to{display:inline-flex;align-items:center;gap:5px;color:var(--text-2);white-space:nowrap}
+.lk-dot{width:8px;height:8px;border-radius:50%;background:var(--fc);flex:none;display:inline-block}
+.lk-paste-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-3)}
+.lk-paste-row>span{flex:1;min-width:0}
+.lk-paste-row .btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* Sections. */
+.lk-sec>header{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.lk-sec h2{font-size:13px;font-weight:600;margin:0;display:flex;align-items:center;gap:6px;flex:1;color:var(--text-2)}
+.lk-sec h2 span{color:var(--text-3);font-weight:500}
+.lk-crumbs{margin-top:-6px}
+.lk-crumb-cur{display:inline-flex;align-items:center;gap:7px;font-weight:600}
+
+/* Folders. */
+.lk-folders{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.lk-folder{position:relative;border-radius:14px;border:1px solid transparent;transition:background var(--dur-fast) var(--ease-standard),border-color var(--dur-fast) var(--ease-standard)}
+.lk-folder:hover,.lk-folder:focus-within{background:color-mix(in oklab,var(--fc) 9%,var(--panel));border-color:color-mix(in oklab,var(--fc) 28%,transparent)}
+.lk-folder.hot{background:color-mix(in oklab,var(--fc) 16%,var(--panel));border-color:var(--fc)}
+.lk-folder-main{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px 12px;border-radius:14px;color:var(--text);text-align:center}
+.lk-folder-main:focus-visible{outline:0;box-shadow:var(--focus-ring-round)}
+.lk-folder-name{font-size:13px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lk-folder-n{font-size:11.5px;color:var(--text-3);margin-top:-4px}
+.lk-folder .lk-folder-main .fl-name-in{text-align:center}
+.lk-more{opacity:0}
+.lk-folder .lk-more{top:8px;right:8px}
+.lk-folder:hover .lk-more,.lk-folder:focus-within .lk-more,.lk-more.on,.lk-card:hover .lk-more,.lk-card:focus-within .lk-more{opacity:1}
+@media (hover:none){.lk-more{opacity:1}}
+
+/* The folder drawing: back, sheets, and a front flap that tips open. */
+.lk-art{position:relative;display:block;width:92px;height:70px;perspective:420px;--fc:#8e8e99}
+.lk-back{position:absolute;inset:7px 0 0 0;border-radius:9px;background:color-mix(in oklab,var(--fc) 58%,#000)}
+.lk-back::before{content:'';position:absolute;left:0;top:-7px;width:40%;height:11px;border-radius:7px 7px 0 0;background:inherit}
+.lk-art .lk-sheet{position:absolute;bottom:9px;height:50px;border-radius:5px;background:#f2f2f5;box-shadow:0 0 0 1px rgb(0 0 0/.06)}
+.lk-art .lk-sheet.s1{left:11px;right:11px;transform:translateY(0)}
+.lk-art .lk-sheet.s2{left:15px;right:15px;background:#dcdce4;transform:translateY(0) rotate(0)}
+.lk-art .lk-sheet.s3{left:19px;right:19px;background:#c6c6d0}
+.lk-front{position:absolute;left:0;right:0;bottom:0;height:76%;border-radius:9px;background:linear-gradient(180deg,color-mix(in oklab,var(--fc) 86%,#fff),var(--fc));box-shadow:inset 0 1px 0 rgb(255 255 255/.28),0 6px 14px -8px rgb(0 0 0/.55);transform-origin:50% 100%}
+@media (prefers-reduced-motion:no-preference){
+  .lk-front,.lk-art .lk-sheet{transition:transform var(--dur-slow) var(--ease-enter)}
+  .lk-art{transition:transform var(--dur-slow) var(--ease-enter)}
+  .lk-folder-main:hover .lk-art,.lk-art.open{transform:translateY(-2px)}
+}
+.lk-folder-main:hover .lk-front,.lk-folder-main:focus-visible .lk-front,.lk-art.open .lk-front{transform:rotateX(-28deg)}
+.lk-folder-main:hover .lk-art .lk-sheet.s1,.lk-folder-main:focus-visible .lk-art .lk-sheet.s1,.lk-art.open .lk-sheet.s1{transform:translateY(-11px) rotate(-2deg)}
+.lk-folder-main:hover .lk-art .lk-sheet.s2,.lk-folder-main:focus-visible .lk-art .lk-sheet.s2,.lk-art.open .lk-sheet.s2{transform:translateY(-7px) rotate(2deg)}
+.lk-folder-main:hover .lk-art .lk-sheet.s3,.lk-folder-main:focus-visible .lk-art .lk-sheet.s3,.lk-art.open .lk-sheet.s3{transform:translateY(-3px)}
+.lk-folder.new{border-color:var(--fc);background:color-mix(in oklab,var(--fc) 10%,var(--panel))}
+
+/* Colour swatches, shown inside a folder's menu. */
+.lk-swatches{display:flex;gap:7px;padding:2px 8px 8px;margin-top:5px;border-top:1px solid var(--b1);flex-wrap:wrap}
+.lk-swatch-h{width:100%;padding:8px 0 2px}
+.lk-swatches button{width:18px;height:18px;border-radius:50%;background:var(--fc);box-shadow:inset 0 0 0 1px rgb(255 255 255/.18);padding:0}
+.lk-swatches button.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--fc)}
+.lk-swatches button:focus-visible{outline:0;box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--text)}
+.fl-menu .lk-swatches button{height:18px;padding:0;border-radius:50%}
+@media (prefers-reduced-motion:no-preference){.lk-swatches button{transition:transform var(--dur-fast) var(--ease-enter)}.lk-swatches button:hover{transform:scale(1.18)}}
+
+/* Links. */
+.lk-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px}
+.lk-card{position:relative;display:flex;border-radius:12px;background:var(--panel);border:1px solid var(--b1);transition:border-color var(--dur-fast) var(--ease-standard),background var(--dur-fast) var(--ease-standard)}
+.lk-card:hover,.lk-card:focus-within{border-color:color-mix(in oklab,var(--fc) 45%,var(--b1));background:color-mix(in oklab,var(--fc) 5%,var(--panel))}
+.lk-card.dragging{opacity:.45}
+.lk-card[draggable=true]{cursor:grab}
+.lk-main{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:11px 40px 11px 12px;text-align:left;color:var(--text);border-radius:12px}
+.lk-main:focus-visible{outline:0;box-shadow:var(--focus-ring-round)}
+.lk-badge{width:38px;height:38px;flex:none;border-radius:10px;overflow:hidden;background:color-mix(in oklab,var(--fc) 22%,var(--well));color:var(--text);display:inline-flex;align-items:center;justify-content:center;font-weight:650;font-size:15px}
+.lk-text{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.lk-text b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lk-sub{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lk-card .lk-more{top:50%;right:8px;transform:translateY(-50%)}
+@keyframes lk-pop{from{opacity:0;transform:translateY(3px) scale(.97)}}
+@media (prefers-reduced-motion:reduce){.lk-found li{animation:none}}
+.lk-badge img{width:22px;height:22px;object-fit:contain;border-radius:4px}
+.lk-desc{font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Toolbar, uploads, drop state. */
+.lk-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lk-bar .sp{flex:1}
+.lk.over{outline:2px dashed var(--acc);outline-offset:-8px}
+.lk-ups{margin:0}
+.fl-busy{background:none!important;padding:0!important}
+
+/* Cards: file and note badges, the comment button. */
+.lk-badge.file{background:var(--well)}
+.lk-badge.file .file-tile{transform:scale(.72)}
+.lk-badge img.cover{width:100%;height:100%;object-fit:cover;border-radius:0}
+.lk-badge.note{color:var(--text-2)}
+.lk-chat{position:absolute;right:38px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:4px;height:24px;min-width:24px;padding:0 6px;justify-content:center;border-radius:6px;color:var(--text-3);font-size:11.5px;opacity:0}
+.lk-chat.has{opacity:1;color:var(--text-2)}
+.lk-card:hover .lk-chat,.lk-card:focus-within .lk-chat{opacity:1}
+.lk-chat:hover{background:var(--hover);color:var(--text)}
+.lk-card .lk-main{padding-right:72px}
+@media (hover:none){.lk-chat{opacity:1}}
+
+/* The side panel. */
+.lk-scrim{position:fixed;inset:0;z-index:55;background:rgb(0 0 0/.35);display:flex;justify-content:flex-end}
+.lk-panel{width:min(480px,100vw);height:100%;display:flex;flex-direction:column;background:var(--bg);border-left:1px solid var(--b1);box-shadow:-12px 0 32px -16px rgb(0 0 0/.5);outline:0}
+.lk-panel>header{display:flex;align-items:center;gap:8px;padding:12px 14px 12px 18px;border-bottom:1px solid var(--b1)}
+.os-windows .lk-panel>header{padding-right:calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + 14px)}
+.lk-panel-kind{flex:1;display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--text-2)}
+.lk-panel-body{flex:1;min-height:0;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:20px}
+.lk-panel>footer{display:flex;padding:10px 14px;border-top:1px solid var(--b1)}
+.lk-panel>footer .danger{color:var(--red)}
+.lk-detail{display:flex;flex-direction:column;gap:10px}
+.lk-detail-head{display:flex;align-items:center;gap:12px}
+.lk-detail-head b{font-size:15px;line-height:1.35;word-break:break-word}
+.lk-detail p{margin:0;color:var(--text-2);font-size:13px;line-height:1.5}
+.lk-url{color:var(--acc-ink);font-size:12.5px;word-break:break-all;text-decoration:none}
+.lk-url:hover{text-decoration:underline}
+.lk-actions{display:flex;flex-wrap:wrap;gap:8px}
+.lk-preview{max-width:100%;max-height:260px;object-fit:contain;border-radius:10px;background:var(--well)}
+@media (prefers-reduced-motion:no-preference){.lk-panel{animation:lk-slide var(--dur-slow) var(--ease-enter)}.lk-scrim{animation:lk-fade var(--dur-base) var(--ease-enter)}@keyframes lk-slide{from{transform:translateX(24px);opacity:.6}}@keyframes lk-fade{from{opacity:0}}}
+
+/* A note open over the page: the Documents editor on the folder's colour, with its comments beside it. */
+.lk-sheet-scrim{position:fixed;inset:0;z-index:55;padding:14px;background:color-mix(in oklab,var(--fc) 26%,var(--bg));outline:0;display:flex}
+:is(.mac,.os-windows) .lk-sheet-scrim{padding-top:42px}
+.lk-note-sheet{flex:1;min-width:0;min-height:0;display:flex;gap:12px}
+.lk-sheet-doc,.lk-sheet-side{border-radius:16px;background:var(--bg);border:1px solid color-mix(in oklab,var(--fc) 30%,var(--b1));box-shadow:0 18px 40px -22px rgb(0 0 0/.6);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.lk-sheet-doc{flex:1;min-width:0}
+.lk-sheet-doc>.documents-view{flex:1;min-height:0;display:flex;flex-direction:column}
+.lk-sheet-side{width:min(360px,34vw);flex:none}
+.lk-sheet-side>header{display:flex;align-items:center;gap:8px;padding:12px 12px 12px 16px;border-bottom:1px solid var(--b1)}
+.lk-sheet-comments{flex:1;min-height:0;overflow:auto;padding:14px 16px}
+.lk-sheet-comments .lk-cm{border-top:0;padding-top:0}
+@media (max-width:900px){.lk-note-sheet{flex-direction:column}.lk-sheet-side{width:auto;max-height:42%}}
+@media (prefers-reduced-motion:no-preference){.lk-sheet-scrim{animation:lk-fade var(--dur-base) var(--ease-enter)}.lk-note-sheet{animation:lk-rise var(--dur-slow) var(--ease-enter)}@keyframes lk-rise{from{opacity:0;transform:translateY(10px) scale(.992)}}}
+.lk>.st-confirm{position:fixed;z-index:65}
+.lk>.st-confirm .btn.st-danger{background:var(--red);color:#fff}
+.lk>.st-confirm .btn.st-danger:hover{background:color-mix(in oklab,var(--red) 88%,white)}
+.split.on .split-pane .lk-scrim{position:absolute;inset:0;z-index:20}
+.split.on .split-pane .lk-sheet-scrim{position:absolute;inset:0;z-index:20;padding:8px}
+.split.on .split-pane .lk-note-sheet{flex-direction:column}
+.split.on .split-pane .lk-sheet-side{width:auto;max-height:38%}
+.split.on .split-pane .lk>.st-confirm{position:absolute;inset:0;z-index:30}
+
+/* Comments. */
+.lk-cm{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--b1);padding-top:16px}
+.lk-cm h3{margin:0;font-size:13px;font-weight:600;display:flex;gap:6px;align-items:center}
+.lk-cm h3 span{color:var(--text-3);font-weight:500}
+.lk-cm ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.lk-cm li{border-radius:11px;background:var(--panel);border:1px solid var(--b1);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.lk-cm li p{margin:0;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.lk-cm li footer{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--text-3)}
+.lk-cm li footer time{flex:1}
+.lk-cm li footer button{color:var(--text-3)}
+.lk-cm li footer button:hover{color:var(--text)}
+.lk-cm li footer button.danger:hover{color:var(--red)}
+.lk-cm-none{margin:0;font-size:12.5px;color:var(--text-3)}
+.lk-cm-add,.lk-cm-edit{display:flex;flex-direction:column;gap:8px}
+.lk-cm-add .btn{align-self:flex-end}
+.lk-cm-edit>span{display:flex;gap:8px;justify-content:flex-end}
+.lk-cm textarea{width:100%;resize:vertical;min-height:52px;border-radius:10px;background:var(--well);border:0;outline:0;color:var(--text);font:13px/1.5 inherit;font-family:inherit;padding:9px 11px}
+.lk-cm textarea:focus{box-shadow:var(--focus-ring-round)}
+.lk-cm .btn:disabled{opacity:.45;cursor:not-allowed}
