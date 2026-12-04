@@ -67,6 +67,8 @@ const bridge: YojiBridge = {
   },
   revealMarkdownFile: (path) => ipcRenderer.send('mdfile:reveal', path),
   restartToUpdate: () => ipcRenderer.send('app:restart'),
+  detectLocalAgents: () => ipcRenderer.invoke('localAgent:detect') as ReturnType<YojiBridge['detectLocalAgents']>,
+  runLocalAgent: (input) => ipcRenderer.invoke('localAgent:run', input) as ReturnType<YojiBridge['runLocalAgent']>,
   readPdf: (url) => ipcRenderer.invoke('file:pdf', url) as Promise<ArrayBuffer | null>,
   downloadFile: (name, from) => ipcRenderer.invoke('file:download', typeof from === 'string' ? { name, url: from } : { name, data: from }) as Promise<{ path: string; name: string } | { error: string }>,
 };

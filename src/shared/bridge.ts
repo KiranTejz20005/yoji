@@ -215,6 +215,10 @@ export interface YojiBridge {
   revealMarkdownFile(path: string): void;
   /** Quits and reopens yoji on the installed build, once `updateReady` says there's a different one. */
   restartToUpdate(): void;
+  /** Which local coding agents (Claude Code, OpenCode) are installed on this computer, and their versions. */
+  detectLocalAgents(): Promise<{ agent: 'claude' | 'opencode'; installed: boolean; version: string | null }[]>;
+  /** One reply from a local coding agent under the person's own sign-in: runs it once with `prompt`, no tools allowed. */
+  runLocalAgent(input: { agent: 'claude' | 'opencode'; model: string; prompt: string }): Promise<{ ok: true; text: string } | { ok: false; error: string }>;
 }
 
 export const DEFAULT_SHORTCUT = 'Control+Space';

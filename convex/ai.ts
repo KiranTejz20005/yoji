@@ -10,6 +10,7 @@ import { accessToken } from './integrations';
 import { userAction } from './lib';
 import { isLang, LANGUAGE_ENGLISH } from '../src/shared/i18n';
 import { HOUSE, openEndpoint } from './models';
+import { generateLocal } from './localAgent';
 import { convexOverlay } from './overlay';
 import { slack } from './providers';
 import * as models from './providers/models';
@@ -60,6 +61,10 @@ export async function generate(ctx: ActionCtx, messages: ChatTurn[], options: Ge
   const pick = use ? await ctx.runQuery(internal.models.agentEndpoint, typeof use === 'object' ? { chatId: use.chat } : {}) : await ctx.runQuery(internal.models.backgroundEndpoint, {});
   const house = pick?.kind === HOUSE ? pick : null;
   const row = pick?.kind === HOUSE ? null : pick ?? (await ctx.runQuery(internal.models.activeEndpoint, {}));
+  if (row?.kind === 'local') {
+    if (!row.agent) throw new Error('This local agent has no program set');
+    return generateLocal(ctx, row.agent, row.model, tools ? models.textOnly(messages) : messages);
+  }
   if (row) {
     const e = await openEndpoint(row);
     try {

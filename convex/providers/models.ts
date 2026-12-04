@@ -8,7 +8,12 @@ import type { ReasoningMode } from '../../src/shared/capyModels';
 import type { FunctionSpec } from '../../src/shared/webSearch';
 import { toolCallsInText, toolCallsOnly, withoutToolCalls } from '../../src/shared/toolCallText';
 
-export type ModelKind = 'anthropic' | 'openai' | 'openaiCompatible';
+export type ModelKind = 'anthropic' | 'openai' | 'openaiCompatible' | 'local';
+/** A coding agent installed on the user's own computer, which answers through the desktop app (src/main/localAgents.ts). */
+export type LocalAgent = 'claude' | 'opencode';
+export const LOCAL_NAMES: Record<LocalAgent, string> = { claude: 'Claude Code', opencode: 'OpenCode' };
+/** The models a local agent is offered with, its own default first. OpenCode takes any provider/model it has set up, typed in. */
+export const LOCAL_MODELS: Record<LocalAgent, string[]> = { claude: ['default', 'opus', 'sonnet', 'haiku'], opencode: ['default'] };
 /** An image or PDF going to the model with its turn (a plain chat's, src/shared/chatFiles.ts), its bytes as base64. */
 export interface TurnFile { type: string; name: string; data: string }
 export interface ChatTurn { role: 'system' | 'user' | 'assistant'; content: string; files?: TurnFile[] }
@@ -26,7 +31,10 @@ export interface ToolKit { specs: FunctionSpec[]; rounds: number; run(name: stri
 /** An OpenAI-compatible server that refused a request carrying tools, so the reply runs on the text protocol instead (textTools). */
 export class ToolsRefused extends Error {}
 
-export const KIND_NAMES: Record<ModelKind, string> = { anthropic: 'Anthropic', openai: 'OpenAI', openaiCompatible: 'OpenAI-compatible' };
+export const KIND_NAMES: Record<ModelKind, string> = { anthropic: 'Anthropic', openai: 'OpenAI', openaiCompatible: 'OpenAI-compatible', local: 'Local agent' };
+
+/** What the apps call a connected provider: a local agent by its own name, the rest by their kind. */
+export const providerName = (p: { kind: ModelKind; agent?: LocalAgent }): string => (p.kind === 'local' && p.agent ? LOCAL_NAMES[p.agent] : KIND_NAMES[p.kind]);
 
 const ANTHROPIC = 'https://api.anthropic.com/v1';
 const OPENAI = 'https://api.openai.com/v1';
@@ -158,6 +166,7 @@ const argsOf = (raw: unknown): Record<string, unknown> => {
  * OpenAI-compatible server that refuses the tools field throws ToolsRefused.
  */
 export async function generate(e: ModelEndpoint, messages: ChatTurn[], o: GenerateOptions = {}, tools?: ToolKit): Promise<Generated> {
+  if (e.kind === 'local') throw new ProviderError('A local agent answers through the desktop app (convex/localAgent.ts), not over HTTP', 500);
   const effort = o.effort && providerEffort(e.kind, o.effort);
   const maxTokens = effort ? Math.max(o.maxTokens ?? MAX_TOKENS, THINKING_TOKENS) : o.maxTokens ?? MAX_TOKENS;
   const timeout = deep(o.effort) ? DEEP_REPLY_MS : REPLY_MS;
@@ -327,7 +336,8 @@ export async function recoverLeak(r: Generated, messages: ChatTurn[], tools: Too
 }
 
 /** The models the key can use, newest first as the provider lists them. Also proves the key and the URL work. */
-export async function listModels(e: Pick<ModelEndpoint, 'kind' | 'apiKey' | 'baseUrl'>): Promise<string[]> {
+export async function listModels(e: Pick<ModelEndpoint, 'kind' | 'apiKey' | 'baseUrl'> & { agent?: LocalAgent }): Promise<string[]> {
+  if (e.kind === 'local') return e.agent ? LOCAL_MODELS[e.agent] : [];
   const r = await send<{ data?: { id?: string }[] }>(e, e.kind === 'anthropic' ? '/models?limit=100' : '/models', undefined, 20_000);
   const ids = (r.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string' && !!id);
   return e.kind === 'openai' ? ids.filter((id) => /^(gpt-|o\d|chatgpt-)/.test(id) && !/(audio|realtime|transcribe|tts|image|search)/.test(id)) : ids;

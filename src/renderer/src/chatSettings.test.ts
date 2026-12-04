@@ -79,7 +79,7 @@ describe('Settings › Chats', () => {
     expect(html.split('aria-current="page">')[1]).toMatch(/^<svg[\s\S]*?<\/svg>Chats<\/button>/);
     expect(html).not.toContain('>Models</button>');
     const main = html.slice(html.indexOf('<h1>Chats</h1>'));
-    expect([...main.matchAll(/<b>([^<]*)<\/b>|<h2 class="st-h2">([^<]*)<\/h2>/g)].map((m) => m[1] ?? `## ${m[2]}`)).toEqual(['Default chat model', '## Providers', 'Anthropic', 'OpenAI', 'OpenAI-compatible', '## Add a provider', 'Provider', 'API key', 'Web search', 'Firecrawl']);
+    expect([...main.matchAll(/<b>([^<]*)<\/b>|<h2 class="st-h2">([^<]*)<\/h2>/g)].map((m) => m[1] ?? `## ${m[2]}`)).toEqual(['Default chat model', '## Providers', 'Anthropic', 'OpenAI', 'OpenAI-compatible', '## Add a provider', 'Provider', 'API key', '## Local agents', 'Claude Code', 'OpenCode', 'Web search', 'Firecrawl']);
     expect(html).toContain('aria-label="Model, Default chat model: claude-sonnet-9"');
     expect(html).toContain('New chats and yoji Agent use this model.');
     expect(html).toMatch(/role="radio"[^>]*>Other</);

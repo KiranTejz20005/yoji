@@ -11,7 +11,7 @@ import { ago } from '../integrationsData';
 import { ConfirmDisconnect } from './SettingsIntegrations';
 import { Switch } from './Switch';
 import { toast } from '../store';
-import { AddProvider, ProviderList } from './SettingsModels';
+import { AddProvider, LocalAgents, ProviderList } from './SettingsModels';
 import { useT } from '../../../shared/i18n/react';
 import './SettingsAgent.css';
 
@@ -41,6 +41,7 @@ export function SettingsChats(): ReactElement {
       </div>
       <ProviderList />
       <AddProvider />
+      <LocalAgents />
       <WebSearchCard />
     </>
   );

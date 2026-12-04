@@ -113,6 +113,8 @@ const web: YojiBridge = {
   watchMarkdownFile: () => () => undefined,
   revealMarkdownFile: () => undefined,
   restartToUpdate: () => undefined,
+  detectLocalAgents: async () => [],
+  runLocalAgent: async () => ({ ok: false, error: 'Local agents run in the yoji desktop app.' }),
 };
 
 const electron = typeof window === 'undefined' ? undefined : window.yoji;

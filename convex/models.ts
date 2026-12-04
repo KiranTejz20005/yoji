@@ -7,8 +7,9 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from './_generated/server';
 import { userAction, userMutation, userQuery } from './lib';
-import { cleanBaseUrl, KIND_NAMES, listModels, suggestModel, type ModelEndpoint } from './providers/models';
+import { cleanBaseUrl, KIND_NAMES, listModels, providerName, suggestModel, type ModelEndpoint } from './providers/models';
 import { convexOverlay, type HouseModel } from './overlay';
+import { localAgent } from './localAgentTypes';
 import { accessToken } from './integrations';
 import { ProviderError } from './providers/shared';
 import { maskUrl, urlRefusal } from './net';
@@ -17,7 +18,7 @@ import { CANVAS } from '../src/shared/canvasAgent';
 import { modelFamily, newer, REASONING_MODES, versionOf, type ReasoningMode } from '../src/shared/capyModels';
 import { reasoningMode } from './integrationsSchema';
 
-export const modelKind = v.union(v.literal('anthropic'), v.literal('openai'), v.literal('openaiCompatible'));
+export const modelKind = v.union(v.literal('anthropic'), v.literal('openai'), v.literal('openaiCompatible'), v.literal('local'));
 
 /** One connected model provider. At most one row is active; none active means the house model when the agent is connected. */
 export const modelProviderFields = {
@@ -28,6 +29,8 @@ export const modelProviderFields = {
   sealedBaseUrl: v.optional(v.string()),
   /** Sealed (tokens.ts); empty for an OpenAI-compatible server without a key. */
   apiKey: v.string(),
+  /** Which coding agent answers, for a `local` provider: it runs on the user's computer through the desktop app (convex/localAgent.ts). */
+  agent: v.optional(localAgent),
   model: v.string(),
   active: v.boolean(),
   createdAt: v.number(),
@@ -36,7 +39,7 @@ export const modelProviderFields = {
 type Row = Doc<'modelProviders'>;
 
 /** What the apps see of a provider: never the key, and its base URL masked (maskUrl). */
-const shown = (p: Row) => ({ _id: p._id, kind: p.kind, name: KIND_NAMES[p.kind], model: p.model, active: p.active, hasKey: !!p.apiKey, ...(p.baseUrl ? { baseUrl: shownUrl(p) } : {}) });
+const shown = (p: Row) => ({ _id: p._id, kind: p.kind, name: providerName(p), model: p.model, active: p.active, hasKey: !!p.apiKey, ...(p.agent ? { agent: p.agent } : {}), ...(p.baseUrl ? { baseUrl: shownUrl(p) } : {}) });
 
 /** A base URL as the apps see it: a sealed one's masked copy as stored, a plain one masked. */
 const shownUrl = (p: Pick<Row, 'baseUrl' | 'sealedBaseUrl'>): string => (p.sealedBaseUrl ? p.baseUrl ?? '' : maskUrl(p.baseUrl ?? ''));
@@ -109,7 +112,7 @@ export const status = userQuery({
   args: {},
   handler: async (ctx) => {
     const [rows, house, on] = await Promise.all([ctx.db.query('modelProviders').collect(), houseModel(ctx), activeRow(ctx)]);
-    const active = on ? { kind: on.kind as string, name: KIND_NAMES[on.kind], model: on.model } : house ? { kind: HOUSE, name: house.name, model: house.model } : null;
+    const active = on ? { kind: on.kind as string, name: providerName(on), model: on.model } : house ? { kind: HOUSE, name: house.name, model: house.model } : null;
     const names: { labels?: Record<string, string>; modelEfforts?: Record<string, ReasoningMode[]> } = house && (house.models || house.catalog) ? { labels: await houseLabels(ctx), ...(await houseModelEfforts(ctx)) } : {};
     return { active, providers: rows.map(shown), house: house && { id: house.id, name: house.name, model: house.model, ...houseEfforts() }, ...names };
   },
@@ -157,8 +160,9 @@ async function pickTarget(ctx: QueryCtx, pick: AgentPick): Promise<Row | typeof 
 async function shownPick(ctx: QueryCtx, pick: DefaultPick | null) {
   if (!pick) return { pick: null, missing: false };
   const house = pick.provider === convexOverlay.model?.id ? convexOverlay.model : null;
-  const kind = house ? HOUSE : pick.kind, name = house ? house.name : KIND_NAMES[pick.kind as Row['kind']] ?? pick.kind;
-  return { pick: { provider: pick.provider, kind: kind as string, name, model: house ? await houseChoice(ctx, pick.model) : pick.model, ...(pick.reasoning ? { reasoning: pick.reasoning } : {}) }, missing: !(await pickTarget(ctx, pick)) };
+  const target = await pickTarget(ctx, pick);
+  const kind = house ? HOUSE : pick.kind, name = house ? house.name : target && target !== HOUSE ? providerName(target) : KIND_NAMES[pick.kind as Row['kind']] ?? pick.kind;
+  return { pick: { provider: pick.provider, kind: kind as string, name, model: house ? await houseChoice(ctx, pick.model) : pick.model, ...(pick.reasoning ? { reasoning: pick.reasoning } : {}) }, missing: !target };
 }
 
 /** Checks a provider and model the apps picked, refusing one that isn't connected. */
@@ -194,7 +198,7 @@ export const setAgentModel = userMutation({
 });
 
 /** A connected provider's endpoint as stored, its key and URL still sealed (openEndpoint opens them). */
-type Stored = Pick<Row, '_id' | 'kind' | 'apiKey' | 'baseUrl' | 'sealedBaseUrl' | 'model'>;
+type Stored = Pick<Row, '_id' | 'kind' | 'apiKey' | 'baseUrl' | 'sealedBaseUrl' | 'model' | 'agent'>;
 
 type Endpoint = Stored | { kind: typeof HOUSE; model: string };
 
@@ -202,7 +206,7 @@ type Endpoint = Stored | { kind: typeof HOUSE; model: string };
 async function pickEndpoint(ctx: QueryCtx, pick: AgentPick | null | undefined): Promise<Endpoint | null> {
   const at = pick && (await pickTarget(ctx, pick));
   if (!pick || !at) return null;
-  return at === HOUSE ? { kind: HOUSE, model: await houseChoice(ctx, pick.model) } : { _id: at._id, kind: at.kind, apiKey: at.apiKey, baseUrl: at.baseUrl, sealedBaseUrl: at.sealedBaseUrl, model: pick.model };
+  return at === HOUSE ? { kind: HOUSE, model: await houseChoice(ctx, pick.model) } : { _id: at._id, kind: at.kind, apiKey: at.apiKey, baseUrl: at.baseUrl, sealedBaseUrl: at.sealedBaseUrl, agent: at.agent, model: pick.model };
 }
 
 /** What generate() runs a yoji Agent chat on: its own pick, else the default, else null to follow the model in use. */
@@ -296,13 +300,13 @@ export const agentOptions = userAction({
     const brain = m && options ? [{ provider: m.id, kind: HOUSE, name: m.name, active: !rows.some((r) => r.active), models: options.models, labels: options.labels, ...(options.modelEfforts ? { modelEfforts: options.modelEfforts } : {}), ...houseEfforts() }] : [];
     const listed = await Promise.all(rows.map(async (r) => {
       try {
-        const models = await listModels(await openEndpoint(r));
+        const models = r.kind === 'local' ? await listModels({ kind: 'local', apiKey: '', agent: r.agent }) : await listModels(await openEndpoint(r));
         return { models: models.includes(r.model) ? models : [r.model, ...models] };
       } catch (e) {
         return { models: [r.model], error: e instanceof Error ? e.message : String(e) };
       }
     }));
-    const keys = rows.map((r, i) => ({ provider: r._id as string, kind: r.kind as string, name: KIND_NAMES[r.kind], ...(r.baseUrl ? { baseUrl: shownUrl(r) } : {}), active: r.active, ...listed[i] }));
+    const keys = rows.map((r, i) => ({ provider: r._id as string, kind: r.kind as string, name: providerName(r), ...(r.baseUrl ? { baseUrl: shownUrl(r) } : {}), active: r.active, ...listed[i] }));
     return brain[0]?.active ? [...brain, ...keys] : [...keys, ...brain];
   },
 });
@@ -312,7 +316,7 @@ export const activeEndpoint = internalQuery({
   args: {},
   handler: async (ctx): Promise<Stored | null> => {
     const on = await activeRow(ctx);
-    return on ? { _id: on._id, kind: on.kind, apiKey: on.apiKey, baseUrl: on.baseUrl, sealedBaseUrl: on.sealedBaseUrl, model: on.model } : null;
+    return on ? { _id: on._id, kind: on.kind, apiKey: on.apiKey, baseUrl: on.baseUrl, sealedBaseUrl: on.sealedBaseUrl, agent: on.agent, model: on.model } : null;
   },
 });
 
@@ -375,6 +379,26 @@ export const insert = internalMutation({
   },
 });
 
+/**
+ * Connects a coding agent on the user's computer (Claude Code, OpenCode) and makes it the active provider. It needs no key:
+ * the desktop app runs the agent's own command with the user's own sign-in, so replies are only produced while that app is open.
+ */
+export const connectLocal = userMutation({
+  args: { agent: localAgent, model: v.optional(v.string()) },
+  handler: async (ctx, { agent, model }): Promise<Id<'modelProviders'>> => {
+    const name = (model ?? '').trim() || 'default';
+    if (!/^[\w][\w./:@+-]{0,99}$/.test(name)) throw new ConvexError('That isn’t a model name');
+    const rows = await ctx.db.query('modelProviders').collect();
+    for (const p of rows) if (p.active || (p.kind === 'local' && p.agent === agent)) await ctx.db.patch(p._id, { active: false });
+    const same = rows.find((p) => p.kind === 'local' && p.agent === agent);
+    if (same) {
+      await ctx.db.patch(same._id, { model: name, active: true });
+      return same._id;
+    }
+    return ctx.db.insert('modelProviders', { kind: 'local', agent, apiKey: '', model: name, active: true, createdAt: Date.now() });
+  },
+});
+
 /** Makes one provider the active one; no `id` hands back to the overlay's model. */
 export const use = userMutation({
   args: { id: v.optional(v.id('modelProviders')) },
@@ -399,6 +423,7 @@ export const models = userAction({
   handler: async (ctx, { id }): Promise<string[]> => {
     const row = await ctx.runQuery(internal.models.row, { id });
     if (!row) throw new ConvexError('That model isn’t connected any more');
+    if (row.kind === 'local') return listModels({ kind: 'local', apiKey: '', agent: row.agent });
     return listModels(await openEndpoint(row)).catch(shownError);
   },
 });
@@ -407,7 +432,7 @@ export const row = internalQuery({
   args: { id: v.id('modelProviders') },
   handler: async (ctx, { id }) => {
     const p = await ctx.db.get(id);
-    return p ? { _id: p._id, kind: p.kind, apiKey: p.apiKey, baseUrl: p.baseUrl, sealedBaseUrl: p.sealedBaseUrl, model: p.model } : null;
+    return p ? { _id: p._id, kind: p.kind, apiKey: p.apiKey, baseUrl: p.baseUrl, sealedBaseUrl: p.sealedBaseUrl, agent: p.agent, model: p.model } : null;
   },
 });
 

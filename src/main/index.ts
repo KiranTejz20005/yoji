@@ -26,6 +26,7 @@ import { account, authToken, cancelSignIn, checkServer, finishSignIn, forgetSess
 import { answerConnect, cancelConnect, connectConvex } from './convexConnect';
 import { deploymentForKey, setUpDeployment } from './deploySetup';
 import { pairDevice } from './pairing';
+import { detectLocalAgents, runLocalAgent, type LocalAgentId } from './localAgents';
 import { handledSet } from '../shared/attention';
 import type { Counts, InboxItem } from '../shared/integrations';
 import { dismissHandled, notifyInbox, notifyPlain, notifySignIns, scheduleNotifications } from './notify';
@@ -512,6 +513,14 @@ ipcOn('win:flight', (e, room: FlightRoom | null) => {
   const w = BrowserWindow.fromWebContents(e.sender);
   if (w && isMain(w) && (room === null || (Number.isFinite(room?.min) && Number.isFinite(room?.want)))) fitFlight(w, room);
 });
+
+/* ---------- Local coding agents ---------- */
+
+// Only the signed-in app's own pages may start one; the renderer sends the agent, model and text, nothing else is its say.
+const fromApp = (e: Electron.IpcMainInvokeEvent) => e.sender.session === storageOf(activePartition());
+ipcHandle('localAgent:detect', (e) => (fromApp(e) ? detectLocalAgents() : []));
+ipcHandle('localAgent:run', (e, input: { agent?: unknown; model?: unknown; prompt?: unknown }) =>
+  fromApp(e) ? runLocalAgent({ agent: input?.agent as LocalAgentId, model: input?.model as string, prompt: input?.prompt as string }) : { ok: false as const, error: 'Not allowed.' });
 
 /* ---------- Markdown files ---------- */
 
