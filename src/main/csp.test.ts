@@ -99,6 +99,8 @@ const REQUESTS: Record<string, string> = {
   'src/renderer/src/Inbox.tsx': 'fetch: a reply attachment to the deployment’s storage upload URL',
   'src/renderer/src/uploads.tsx': 'XMLHttpRequest: a plain chat attachment to the deployment’s storage upload URL (plainChats:uploadUrl)',
   'src/renderer/src/attachFiles.tsx': 'fetch: a blob: URL this page made',
+  'src/renderer/src/FileViewer.tsx': 'fetch: a Files tab file’s own storage link on the deployment, read to preview a PDF or a text file',
+  'src/renderer/src/fileUploads.ts': 'fetch: a Files tab upload to the deployment’s storage upload URL',
   'src/renderer/src/download.tsx': 'fetch: a blob: or data: URL this page holds; https links download in main',
   'src/renderer/src/platform.ts': 'fetch and XMLHttpRequest: the browser preview’s bridge only; the desktop app’s goes through main (preload)',
 };

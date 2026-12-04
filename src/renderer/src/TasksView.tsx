@@ -7,6 +7,7 @@ import { useT } from '../../shared/i18n/react';
 import { clearPicks, clickTask, DATE_FILTERS, delSel, openDisplay, openFilters, openMenu, openQuick, pick, pickedRows, pickSubtaskDate, pickSubtaskOwner, rangePick, reorder, toggleDone, togglePick, type PickKind } from './actions';
 import { parseKey, prunePicks, subKey } from '../../shared/selection';
 import { Board } from './Board';
+import { FilesView } from './FilesView';
 import { Offline, useLoadState } from './Connection';
 import { GettingStarted } from './FirstRun';
 import { act, getModel, useModel } from './data';
@@ -797,18 +798,21 @@ export function TasksView({ loading = false }: { loading?: boolean }): ReactElem
         <span className="sp" />
         <div className="seg" role="radiogroup" aria-label={t('tasks.layout')}>
           {(['list', 'board'] as const).map((l) => (
-            <button key={l} role="radio" aria-checked={ui.layout === l} className={ui.layout === l ? 'on' : ''} title={keyText(`${t(l === 'list' ? 'tasks.layout.list' : 'tasks.layout.board')}  ⌘B`)} onClick={() => setUI({ layout: l })}>
+            <button key={l} role="radio" aria-checked={!ui.filesTab && ui.layout === l} className={!ui.filesTab && ui.layout === l ? 'on' : ''} title={keyText(`${t(l === 'list' ? 'tasks.layout.list' : 'tasks.layout.board')}  ⌘B`)} onClick={() => setUI({ layout: l, filesTab: false })}>
               {t(l === 'list' ? 'tasks.layout.list' : 'tasks.layout.board')}
             </button>
           ))}
+          <button role="radio" aria-checked={ui.filesTab} className={ui.filesTab ? 'on' : ''} onClick={() => setUI({ filesTab: true, sel: null, picked: [] })}>
+            {t('files.tab')}
+          </button>
         </div>
         <button className={`btn ghost dispbtn ${ui.layers.some((x) => x.type === 'display') ? 'on' : ''}`} title={t('tasks.display.options')} onClick={(e) => openDisplay(e.currentTarget.getBoundingClientRect())}>
           <span>{I.sliders}</span>{t('tasks.display')}
         </button>
       </div>
       {ui.project ? null : <ProjectTabs />}
-      <FilterBar />
-      {shown === 'loading' ? (
+      {ui.filesTab ? <FilesView /> : <FilterBar />}
+      {ui.filesTab ? null : shown === 'loading' ? (
         <Skeleton />
       ) : shown === 'offline' ? (
         <div className="tl">
@@ -862,7 +866,7 @@ export function TasksView({ loading = false }: { loading?: boolean }): ReactElem
           <HiddenTray />
         </div>
       )}
-      <BulkBar />
+      {ui.filesTab ? null : <BulkBar />}
     </section>
   );
 }

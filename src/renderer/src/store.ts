@@ -139,6 +139,10 @@ export interface UI {
   project: string | null;
   /** The project tab picked above the Tasks overview (null for All); remembered across launches. */
   pjTab: string | null;
+  /** The Tasks page shows its Files tab (folders, files, the viewer) instead of the list or board. */
+  filesTab: boolean;
+  /** The file the viewer has open on the Files tab. */
+  fileOpen: string | null;
   collapsed: Record<string, boolean>;
   /** The task whose page is open. */
   detail: string | null;
@@ -308,6 +312,8 @@ let state: UI = {
   agentShown: null,
   agentLast: loadAgentLast(),
   project: null,
+  filesTab: false,
+  fileOpen: null,
   document: null,
   chat: null,
   collapsed: { 's-backlog': true, 's-done': true, 's-canceled': true, backlog: true, done: true, canceled: true },

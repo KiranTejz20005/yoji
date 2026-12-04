@@ -337,3 +337,23 @@ export const useOfferedDraft = (key: string): string | undefined => useSyncExter
 
 /** Whether the agent is still working on the newest reply. */
 export const answering = (messages: readonly AgentMessage[] | undefined): boolean => !!messages?.some((m) => m.status === 'working');
+
+export type FileLibrary = FunctionReturnType<typeof api.library.list>;
+export type LibraryFileRow = FileLibrary['files'][number];
+export type LibraryFolderRow = FileLibrary['folders'][number];
+
+/** The Files tab's folders and files, live (convex/library.ts). */
+export function useFileLibrary(conn: AgentConn | null): FileLibrary | undefined {
+  const store = useMemo(() => watch(conn, api.library.list, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export const fileFolderCreate = (c: AgentConn, name: string) => c.client.mutation(api.library.createFolder, { name });
+export const fileFolderRename = (c: AgentConn, id: string, name: string) => c.client.mutation(api.library.renameFolder, { id: id as Id<'fileFolders'>, name });
+export const fileFolderRemove = (c: AgentConn, id: string) => c.client.mutation(api.library.removeFolder, { id: id as Id<'fileFolders'> });
+export const fileRename = (c: AgentConn, id: string, name: string) => c.client.mutation(api.library.renameFile, { id: id as Id<'projectFiles'>, name });
+export const fileMove = (c: AgentConn, ids: string[], folderId: string | null) => c.client.mutation(api.library.moveFiles, { ids: ids as Id<'projectFiles'>[], ...(folderId ? { folderId: folderId as Id<'fileFolders'> } : {}) });
+export const fileRemove = (c: AgentConn, ids: string[]) => c.client.mutation(api.library.removeFiles, { ids: ids as Id<'projectFiles'>[] });
+/** Keeps a file already sent to files:uploadUrl. */
+export const fileKeep = (c: AgentConn, storageId: string, name: string, where: { folderId?: string | null; projectId?: string | null }) =>
+  c.client.action(api.library.add, { storageId: storageId as Id<'_storage'>, name, ...(where.folderId ? { folderId: where.folderId as Id<'fileFolders'> } : {}), ...(where.projectId ? { projectId: where.projectId as Id<'projects'> } : {}) });
+export const fileUploadUrl = (c: AgentConn) => c.client.mutation(api.files.uploadUrl, {});
