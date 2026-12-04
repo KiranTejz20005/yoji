@@ -51,11 +51,11 @@ describe('the account switcher', () => {
     expect(rows()).toEqual(['Settings⌘,', 'Keyboard shortcuts?', 'Switch account']);
   });
 
-  it('Switch account lists each account by name, else email, the active one checked, then Add account and Sign out', () => {
+  it('Switch account lists each account by title, else name, else email, the active one checked, then Add account and Sign out', () => {
     render(AccountMenu, { left: 0, bottom: 0, width: 240 });
     press('Switch account');
     expect(host.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('Switch account');
-    expect(rows()).toEqual(['Switch account', 'SLStudio Lumenstudio@example.com⌃1', 'PPersonalmara@example.com⌃2', 'Oorbit@example.com⌃3', 'Add account…', 'Sign out of Studio Lumen…']);
+    expect(rows()).toEqual(['Switch account', 'SLStudio Lumenstudio@example.com⌃1', 'PPersonalmara@example.com⌃2', 'MQMara Quinnorbit@example.com⌃3', 'Add account…', 'Sign out of Studio Lumen…']);
     expect(host.querySelector('[aria-checked="true"]')?.textContent).toContain('Studio Lumen');
     expect(host.querySelectorAll('.acct-row .ctx-check')).toHaveLength(3);
     press('Switch account');
@@ -76,7 +76,7 @@ describe('the account switcher', () => {
     expect(host.querySelector('.opt.on')?.textContent).toContain('Studio Lumen');
   });
 
-  it('names the deployment only when an email can’t tell accounts apart', () => {
+  it('names the email, and the deployment only when that can’t tell accounts apart', () => {
     const twin = account('amber-fox-31', 'Lumen staging', 'studio@example.com', 5);
     const keyed = { ...account('calm-wren-7', 'Archive', '', 1), email: null };
     const list = [work, home, twin, keyed];
@@ -84,7 +84,7 @@ describe('the account switcher', () => {
     expect(accountLine(work, list)).toBe('studio@example.com · bright-otter-214');
     expect(accountLine(twin, list)).toBe('studio@example.com · amber-fox-31');
     expect(accountLine(keyed, list)).toBe('calm-wren-7');
-    expect(accountLine(orbit, [orbit])).toBe('');
+    expect(accountLine(orbit, [orbit])).toBe('orbit@example.com');
   });
 
   it('switches when another account is picked, and not to the one in use', async () => {

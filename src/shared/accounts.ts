@@ -73,11 +73,11 @@ export function emailAddress(v: unknown): string | null {
 }
 
 /**
- * What the switcher calls an account: its profile title, else its email, else your name, else its deployment. The name
- * comes after the email because one person usually has the same name in each account; the line under the label
- * (accountParts) then names the deployment, which tells them apart.
+ * What the switcher calls an account: its profile title, else your name, else its email, else its deployment. The name
+ * comes before the email so the switcher shows who you are, not an address; when one person has the same name in
+ * several accounts, the line under the label (accountParts) names the deployment, which tells them apart.
  */
-export const accountLabel = (a: Pick<Account, 'title' | 'email' | 'url'> & { name?: string }): string => a.title.trim() || a.email || a.name?.trim() || deploymentName(a.url);
+export const accountLabel = (a: Pick<Account, 'title' | 'email' | 'url'> & { name?: string }): string => a.title.trim() || a.name?.trim() || a.email || deploymentName(a.url);
 
 export const activeAccount = (s: Accounts): Account | null => s.list.find((a) => a.id === s.active) ?? null;
 
