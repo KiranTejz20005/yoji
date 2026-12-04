@@ -63,7 +63,17 @@ export function useModelStatus(conn: AgentConn | null): ModelStatus | undefined 
 
 export const modelCheck = (c: AgentConn, kind: ModelKind, apiKey: string, baseUrl?: string) => c.client.action(api.models.check, { kind, apiKey, ...(baseUrl ? { baseUrl } : {}) });
 export const modelConnect = (c: AgentConn, kind: ModelKind, apiKey: string, model: string, baseUrl?: string) => c.client.action(api.models.connect, { kind, apiKey, model, ...(baseUrl ? { baseUrl } : {}) });
-export const modelRemove = (c: AgentConn, id: string) => c.client.mutation(api.models.remove, { id: id as Id<'modelProviders'> });
+export type LocalRun = FunctionReturnType<typeof api.localAgent.pending>[number];
+/** Replies a chat has asked this computer's coding agents (Claude Code, OpenCode) to write; watched only by the desktop app. */
+export function useLocalRuns(conn: AgentConn | null): LocalRun[] | undefined {
+  const store = useMemo(() => watch(conn, api.localAgent.pending, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export const localClaim = (c: AgentConn, id: string) => c.client.mutation(api.localAgent.claim, { id: id as Id<'localRuns'> });
+export const localFinish = (c: AgentConn, id: string, text: string) => c.client.mutation(api.localAgent.finish, { id: id as Id<'localRuns'>, text });
+export const localFail = (c: AgentConn, id: string, error: string) => c.client.mutation(api.localAgent.fail, { id: id as Id<'localRuns'>, error });
+export const modelConnectLocal = (c: AgentConn, agent: 'claude' | 'opencode', model?: string) => c.client.mutation(api.models.connectLocal, { agent, ...(model?.trim() ? { model: model.trim() } : {}) });
+export const modelRemove =(c: AgentConn, id: string) => c.client.mutation(api.models.remove, { id: id as Id<'modelProviders'> });
 
 export type VoiceStatus = FunctionReturnType<typeof api.voice.status>;
 
@@ -356,4 +366,52 @@ export const fileRemove = (c: AgentConn, ids: string[]) => c.client.mutation(api
 /** Keeps a file already sent to files:uploadUrl. */
 export const fileKeep = (c: AgentConn, storageId: string, name: string, where: { folderId?: string | null; projectId?: string | null }) =>
   c.client.action(api.library.add, { storageId: storageId as Id<'_storage'>, name, ...(where.folderId ? { folderId: where.folderId as Id<'fileFolders'> } : {}), ...(where.projectId ? { projectId: where.projectId as Id<'projects'> } : {}) });
+export type LinkRow = FunctionReturnType<typeof api.links.list>[number];
+/** The Links tab's links, live (convex/links.ts). */
+export function useLinkLibrary(conn: AgentConn | null): LinkRow[] | undefined {
+  const store = useMemo(() => watch(conn, api.links.list, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export type LinkFolderData = FunctionReturnType<typeof api.links.folders>[number];
+/** The Links tab's folder renames, colours and folders you made, live. */
+export function useLinkFolders(conn: AgentConn | null): LinkFolderData[] | undefined {
+  const store = useMemo(() => watch(conn, api.links.folders, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export const linksAdd = (c: AgentConn, text: string, folder?: string) => c.client.mutation(api.links.addFromText, { text, ...(folder ? { folder } : {}) });
+export const linksRefresh = (c: AgentConn, ids?: string[]) => c.client.mutation(api.links.refresh, ids ? { ids: ids as Id<'resourceLinks'>[] } : {});
+export type ResourceFile = FunctionReturnType<typeof api.resources.files>[number];
+export type ResourceNote = FunctionReturnType<typeof api.resources.notes>[number];
+export type ResourceComment = FunctionReturnType<typeof api.resources.comments>[number];
+export type ResourceKind = 'link' | 'file' | 'note';
+/** The Resources page's files, notes and comments, live (convex/resources.ts). */
+export function useResourceFiles(conn: AgentConn | null): ResourceFile[] | undefined {
+  const store = useMemo(() => watch(conn, api.resources.files, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export function useResourceNotes(conn: AgentConn | null): ResourceNote[] | undefined {
+  const store = useMemo(() => watch(conn, api.resources.notes, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export function useResourceComments(conn: AgentConn | null): ResourceComment[] | undefined {
+  const store = useMemo(() => watch(conn, api.resources.comments, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+/** Keeps a file already sent to files:uploadUrl in a Resources folder. */
+export const resourceFileKeep = (c: AgentConn, storageId: string, name: string, folder: string) => c.client.action(api.resources.addFile, { storageId: storageId as Id<'_storage'>, name, folder });
+export const resourceFileRename = (c: AgentConn, id: string, name: string) => c.client.mutation(api.resources.renameFile, { id: id as Id<'resourceFiles'>, name });
+export const resourceFileRemove = (c: AgentConn, id: string) => c.client.mutation(api.resources.removeFile, { id: id as Id<'resourceFiles'> });
+export const noteCreate = (c: AgentConn, folder: string, change: { title?: string; content?: string } = {}) => c.client.mutation(api.resources.createNote, { folder, ...change });
+export const noteUpdate = (c: AgentConn, id: string, draft: { title: string; content: string }, revision: number) => c.client.mutation(api.resources.updateNote, { id: id as Id<'resourceNotes'>, ...draft, revision });
+export const noteSave = (c: AgentConn, id: string, change: { title: string }) => c.client.mutation(api.resources.saveNote, { id: id as Id<'resourceNotes'>, ...change });
+export const noteRemove = (c: AgentConn, id: string) => c.client.mutation(api.resources.removeNote, { id: id as Id<'resourceNotes'> });
+export const resourceMove = (c: AgentConn, kind: 'file' | 'note', id: string, folder: string) => c.client.mutation(api.resources.moveItem, { kind, id, folder });
+export const commentAdd = (c: AgentConn, kind: ResourceKind, itemId: string, text: string) => c.client.mutation(api.resources.addComment, { kind, itemId, text });
+export const commentEdit = (c: AgentConn, id: string, text: string) => c.client.mutation(api.resources.editComment, { id: id as Id<'resourceComments'>, text });
+export const commentRemove = (c: AgentConn, id: string) => c.client.mutation(api.resources.removeComment, { id: id as Id<'resourceComments'> });
+export const linkFolderSave = (c: AgentConn, change: { key?: string; name?: string; color?: string }) => c.client.mutation(api.links.saveFolder, change);
+export const linkFolderRemove = (c: AgentConn, key: string) => c.client.mutation(api.links.removeFolder, { key });
+export const linksMove = (c: AgentConn, ids: string[], category: string) => c.client.mutation(api.links.setCategory, { ids: ids as Id<'resourceLinks'>[], category });
+export const linkRename = (c: AgentConn, id: string, title: string) => c.client.mutation(api.links.rename, { id: id as Id<'resourceLinks'>, title });
+export const linksRemove = (c: AgentConn, ids: string[]) => c.client.mutation(api.links.remove, { ids: ids as Id<'resourceLinks'>[] });
 export const fileUploadUrl = (c: AgentConn) => c.client.mutation(api.files.uploadUrl, {});

@@ -117,6 +117,9 @@ export function Sidebar(): ReactElement {
         <button className={`ni ${ui.page === 'documents' ? 'on' : ''}`} onClick={() => openTab({ kind: 'documents' })}>
           <span className="ni-ic"><DocumentIcon /></span><span className="ni-t">{t('tasks.place.documents')}</span>
         </button>
+        <button className={`ni ${ui.page === 'resources' ? 'on' : ''}`} onClick={() => openTab({ kind: 'resources' })}>
+          <span className="ni-ic">{I.link}</span><span className="ni-t">{t('links.place')}</span>
+        </button>
       </nav>
       <div className="side-scroll">
         <FavoritesNav canvas={agents.ready ? agents.chats : null} captains={captains} />

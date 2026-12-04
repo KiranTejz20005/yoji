@@ -1,6 +1,6 @@
 // The Files tab's upload queue: each picked or dropped file is checked on the Mac (the same rules Convex applies after),
 // sent straight to Convex storage, then kept as a file in the current folder and project. A few go at once.
-import { fileKeep, fileUploadUrl, type AgentConn } from '../../shared/agentClient';
+import { fileKeep, fileUploadUrl, resourceFileKeep, type AgentConn } from '../../shared/agentClient';
 import { cleanFileName, uploadRefusal } from '../../shared/fileLibrary';
 import { mediaTypeOf } from '../../shared/uploads';
 import { t } from '../../shared/i18n';
@@ -28,7 +28,9 @@ export const subscribeUploads = (l: () => void) => (listeners.add(l), () => void
 export const getUploads = (): UploadJob[] => jobs;
 
 /** Sends one file: refuses it on the Mac when Convex would, uploads the bytes, then keeps it. Throws the reason it couldn't. */
-async function send(conn: AgentConn, picked: File, where: { folderId: string | null; projectId: string | null }): Promise<string> {
+type Keep = (storageId: string, name: string) => Promise<unknown>;
+
+async function send(conn: AgentConn, picked: File, keep: Keep): Promise<string> {
   const file = await readyFile('docs', picked).catch(() => picked);
   const type = mediaTypeOf(file), name = cleanFileName(file.name);
   const why = uploadRefusal({ name, type, size: file.size });
@@ -37,12 +39,17 @@ async function send(conn: AgentConn, picked: File, where: { folderId: string | n
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': type }, body: file });
   if (!res.ok) throw new Error(t('shell.uploadFailed'));
   const { storageId } = (await res.json()) as { storageId: string };
-  await fileKeep(conn, storageId, name, where);
+  await keep(storageId, name);
   return name;
 }
 
 /** Uploads files into a place, PARALLEL at a time. Each one says how it went in a toast; failures stay listed until dismissed. */
-export async function uploadFiles(conn: AgentConn, files: File[], where: { folderId: string | null; projectId: string | null }): Promise<void> {
+export const uploadFiles = (conn: AgentConn, files: File[], where: { folderId: string | null; projectId: string | null }): Promise<void> => queueUploads(conn, files, (storageId, name) => fileKeep(conn, storageId, name, where));
+
+/** Uploads files into a Resources folder, the same way. */
+export const uploadToResources = (conn: AgentConn, files: File[], folder: string): Promise<void> => queueUploads(conn, files, (storageId, name) => resourceFileKeep(conn, storageId, name, folder));
+
+async function queueUploads(conn: AgentConn, files: File[], keep: Keep): Promise<void> {
   const mine = files.map((f) => ({ file: f, id: nextId++ }));
   jobs = [...jobs, ...mine.map(({ file, id }): UploadJob => ({ id, name: cleanFileName(file.name), state: 'waiting' }))];
   emit();
@@ -51,7 +58,7 @@ export async function uploadFiles(conn: AgentConn, files: File[], where: { folde
     for (let next = queue.shift(); next; next = queue.shift()) {
       patch(next.id, { state: 'sending' });
       try {
-        await send(conn, next.file, where);
+        await send(conn, next.file, keep);
         drop(next.id);
       } catch (e) {
         patch(next.id, { state: 'failed', error: errorText(e) });

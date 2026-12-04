@@ -309,6 +309,12 @@ export const I = {
       <path d="M5.4 2.6v8.8" stroke="currentColor" strokeWidth="1.3" />
     </svg>
   ),
+  split: (
+    <svg {...W14}>
+      <rect x="1.8" y="2.4" width="10.4" height="9.2" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M7 2.6v8.8" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  ),
   flight: (
     <svg {...W14}>
       <path d="M1.2 7.4h2.6l1.6-3.9 2.8 7.2 1.7-3.3h2.9" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
