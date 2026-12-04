@@ -30,10 +30,10 @@ describe('accounts', () => {
     for (const url of ['localhost', 'yourdeployment', '', 'ftp://example.com', 'file:///etc/hosts', 'ws://127.0.0.1:3210']) expect(deploymentUrlProblem(url), url).toBe('notUrl');
   });
 
-  it('labels an account by its title, then its email, then your name, then its deployment', () => {
+  it('labels an account by its title, then your name, then its email, then its deployment', () => {
     expect(accountLabel(work)).toBe('Studio Lumen');
-    expect(accountLabel(home)).toBe('mara@example.com');
-    expect(accountLabel({ ...home, email: null })).toBe('Mara Quinn');
+    expect(accountLabel(home)).toBe('Mara Quinn');
+    expect(accountLabel({ ...home, name: ' ' })).toBe('mara@example.com');
     expect(accountLabel({ ...home, email: null, name: ' ' })).toBe('bright-otter-214');
   });
 
