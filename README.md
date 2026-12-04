@@ -44,6 +44,7 @@ Building yoji yourself? You need an Apple Silicon Mac (or a Windows or Linux com
 ## Features
 
 - **Tasks.** A list grouped by status, with priorities, tags, projects, subtasks, notes and lengths. Keyboard first.
+- **Files.** The Files tab on the Tasks page keeps documents beside your tasks: folders, upload by button or drag and drop (up to 50 MB each), search and sort, rename, move and delete. A built-in viewer opens images, PDFs, video, audio and text files without leaving yoji, steps through the list with ← and →, and offers Open in app and Download for everything else (Word, Excel and so on). In a project's tab, the grid shows that project's files and uploads join it. Files live in your own Convex deployment's storage.
 - **Calendar.** A week or day grid where you plan sessions and drag tasks into them. Your Google calendars show beside them, and you can edit their events.
 - **Menu bar.** The current session and its time left, or the next one, plus what's later today.
 - **Quick add.** Press C in the app or ⌃Space from any app. It reads dates, times, lengths, #tags, priorities and links as you type.
