@@ -10,7 +10,8 @@
 .fl-search{display:flex;align-items:center;gap:7px;height:28px;padding:0 9px;border-radius:7px;background:var(--sec);color:var(--text-2);min-width:200px}
 .fl-search:focus-within{box-shadow:var(--focus-ring-round)}
 .fl-search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font-size:12.5px}
-.fl-sort{height:28px;border-radius:7px;background:var(--sec);color:var(--text);border:0;padding:0 8px;font-size:12.5px}
+.fl-sort{height:28px;border-radius:7px;background:var(--sec);color:var(--text);border:0;padding:0 8px;font-size:12.5px;color-scheme:var(--scheme)}
+.fl-sort option{background:var(--section);color:var(--text)}
 .fl-sec{border-radius:14px;background:var(--panel);padding:12px 14px 16px;border:1px solid var(--b1)}
 .fl-sec>header{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .fl-sec h2{font-size:13px;font-weight:600;margin:0;display:flex;align-items:center;gap:6px;flex:1}
@@ -20,7 +21,7 @@
 .fl-folders{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
 .fl-folder{position:relative;border-radius:10px}
 .fl-folder.hot{background:var(--acc-soft);box-shadow:0 0 0 2px var(--acc)}
-.fl-folder.hot .fl-folder-ic{color:var(--acc)}
+.fl-folder.hot .fl-folder-ic{color:var(--acc-ink)}
 .fl-card.dragging{opacity:.45}
 .fl-card[draggable=true]{cursor:grab}
 .fl-crumbs .crumb.hot{background:var(--acc-soft);color:var(--text);border-radius:6px;box-shadow:0 0 0 2px var(--acc)}
@@ -48,7 +49,11 @@ button.fl-folder-main:hover{background:var(--hover)}
 .fl-face{width:18px;height:18px;border-radius:50%;object-fit:cover;flex:none;font-size:9px;display:inline-flex;align-items:center;justify-content:center;background:var(--sec)}
 .fl-more{position:absolute;right:6px;top:98px;width:24px;height:24px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--text-2)}
 .fl-more:hover,.fl-more.on{background:var(--hover);color:var(--text)}
-.fl-menu{position:fixed;z-index:60;min-width:190px;max-width:300px;padding:4px;display:flex;flex-direction:column}
+.fl-menu{position:fixed;z-index:60;min-width:200px;max-width:300px;max-height:min(440px,calc(100vh - 16px));overflow-y:auto;overscroll-behavior:contain;padding:5px;display:flex;flex-direction:column;gap:1px}
+.fl-menu-h{padding:8px 8px 4px;font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.fl-menu-sep{height:1px;margin:5px 4px;background:var(--b1);flex:none}
+.fl-menu-dot{width:10px;height:10px;border-radius:50%;flex:none;margin:0 3px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.2)}
+.fl-menu button{flex:none}
 .fl-menu button{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);text-align:left}
 .fl-menu button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fl-menu button:hover,.fl-menu button:focus-visible{background:var(--hover);outline:0}
@@ -64,12 +69,15 @@ button.fl-folder-main:hover{background:var(--hover)}
 .fl-drop{position:absolute;inset:8px;border-radius:14px;background:color-mix(in oklab,var(--bg) 70%,transparent);display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5}
 .fl-drop b{padding:10px 18px;border-radius:10px;background:var(--acc-soft);color:var(--acc-ink);font-size:14px}
 
-/* The viewer. */
-.fv{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:color-mix(in oklab,var(--bg) 94%,black);outline:0}
+/* The viewer popup. */
+.fl-viewer{position:fixed;inset:0;z-index:58;display:flex;align-items:center;justify-content:center;padding:28px;background:rgb(0 0 0/.58);backdrop-filter:blur(4px)}
+:is(.mac,.os-windows) .fl-viewer{padding-top:48px}
+.fv-card{width:min(980px,100%);height:min(720px,100%);display:flex;flex-direction:column;border-radius:16px;background:var(--bg);border:1px solid var(--b2);box-shadow:var(--sh-pop);overflow:hidden;outline:0}
 .fv-bar{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px 0 20px;border-bottom:1px solid var(--b1)}
+.fv-bar .btn{flex:none}
 .fv-bar .sp{flex:1}
 .fv-title{display:flex;flex-direction:column;min-width:0}
-.fv-title b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:48vw}
+.fv-title b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fv-title span{font-size:11.5px;color:var(--text-3)}
 .fv-body{flex:1;min-height:0;display:flex;align-items:stretch;position:relative}
 .fv-stage{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;overflow:auto;padding:18px 64px}
@@ -90,4 +98,7 @@ button.fl-folder-main:hover{background:var(--hover)}
 .fv-none{display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--text-2);font-size:13px}
 .fv-none .file-tile{transform:scale(1.8);margin:18px 0}
 .fv-none-a{display:flex;gap:8px}
-@media (prefers-reduced-motion:no-preference){.fv{animation:fv-in var(--dur-fast) var(--ease-enter)}@keyframes fv-in{from{opacity:0}}}
+@media (prefers-reduced-motion:no-preference){.fl-viewer{animation:fv-in var(--dur-fast) var(--ease-enter)}.fv-card{animation:fv-pop var(--dur-base) var(--ease-enter)}@keyframes fv-in{from{opacity:0}}@keyframes fv-pop{from{opacity:0;transform:translateY(8px) scale(.985)}}}
+.split.on .split-pane .fl-viewer{position:absolute;inset:0;z-index:20;padding:0;background:var(--bg);backdrop-filter:none;animation:none}
+.split.on .split-pane .fv-card{width:100%;height:100%;border-radius:0;border:0;box-shadow:none;animation:none}
+.split.on .split-pane .fv-stage{padding:14px 48px}
