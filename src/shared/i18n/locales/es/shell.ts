@@ -405,6 +405,8 @@ export default {
   'shell.split.tab': 'Pestaña',
   'shell.split.focused': '{title} (activo)',
   'shell.split.grip': 'Arrastra para mover, o a la barra de pestañas para cerrar la vista dividida',
+  'shell.split.open': 'Abrir en vista dividida',
+  'shell.split.toggle': 'Vista dividida',
   'shell.split.close': 'Cerrar vista dividida',
   'shell.split.resize': 'Cambiar el tamaño de la vista dividida',
   'shell.split.divider': 'Arrastra para cambiar el tamaño, haz doble clic para dividir a partes iguales',

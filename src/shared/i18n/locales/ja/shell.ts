@@ -406,6 +406,8 @@ export default {
   'shell.split.tab': 'タブ',
   'shell.split.focused': '{title}（フォーカス中）',
   'shell.split.grip': 'ドラッグで移動、タブバーに戻すと分割を閉じます',
+  'shell.split.open': '分割ビューで開く',
+  'shell.split.toggle': '分割ビュー',
   'shell.split.close': '分割を閉じる',
   'shell.split.resize': '分割のサイズを変更',
   'shell.split.divider': 'ドラッグでサイズ変更、ダブルクリックで半分ずつ',

@@ -404,6 +404,8 @@ export default {
   'shell.split.tab': 'Tab',
   'shell.split.focused': '{title} (focused)',
   'shell.split.grip': 'Drag to move, or back to the tab bar to close the split',
+  'shell.split.open': 'Open in split',
+  'shell.split.toggle': 'Split view',
   'shell.split.close': 'Close split',
   'shell.split.resize': 'Resize split',
   'shell.split.divider': 'Drag to resize, double-click for half and half',
