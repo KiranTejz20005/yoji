@@ -6,6 +6,7 @@ import { documentFields, documentSummaryFields, folderFields } from './documents
 import { integrationTables } from './integrationsSchema';
 import { agentTables } from './agentSchema';
 import { modelProviderFields } from './models';
+import { fileFolderFields, libraryFileFields } from './library';
 import { toolSourceFields } from './toolSources';
 
 export default defineSchema({
@@ -54,6 +55,9 @@ export default defineSchema({
   /** What documents:list shows of each document, kept in step at every write (documents.ts summarize). */
   documentSummaries: defineTable(documentSummaryFields).index('by_document', ['document']).index('by_updated', ['updatedAt']),
   folders: defineTable(folderFields).index('by_parent', ['parentId']),
+  /** The Files tab's folders and files (convex/library.ts). */
+  fileFolders: defineTable(fileFolderFields),
+  projectFiles: defineTable(libraryFileFields).index('by_folder', ['folderId']).index('by_project', ['projectId']),
   tasks: defineTable(taskFields).index('by_num', ['num']).index('by_session', ['sessionId']),
   sessions: defineTable(sessionFields).index('by_day', ['day']),
   projects: defineTable(projectFields),
