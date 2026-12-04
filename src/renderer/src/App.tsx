@@ -4,10 +4,12 @@ import { afterRender, handleNav, loadAnchor, rollToday, savedAnchor } from './ac
 import { CalendarView } from './CalendarView';
 import { useConfig } from './config';
 import { useAgentConn, useConn } from './data';
+import { useLocalAgentRunner } from './localAgentRunner';
 import { useResumeAgentSends } from '../../shared/agentOutbox';
 import { trackAgentChips } from './agentChips';
 import { trackAgentTabs } from './agentTabs';
 import { useDocuments } from './documentsData';
+import { LinksView } from './LinksView';
 import { documentsModule, taskNotesModule } from './editorModules';
 import { Tabs, getTabsState, goBack, openTab, openTask, setTabView, type TabRoute } from './Tabs';
 import { activeRoute, routeKey, type PageRoute, type TabView } from './tabsModel';
@@ -67,6 +69,7 @@ export function App(): ReactElement {
   useForeground();
   useResumeSends();
   useResumeAgentSends(useAgentConn());
+  useLocalAgentRunner();
   const faces = selfAvatars(useIntegrations().connections).join(' ');
   useEffect(() => {
     for (const url of faces.split(' ').filter(Boolean)) if (!heldFaces.has(url)) heldFaces.set(url, Object.assign(new Image(), { src: url }));
@@ -122,7 +125,7 @@ export function App(): ReactElement {
     else if (!id && route.kind === 'task') goBack();
   }, [ui.detail]);
 
-  const page = (ui: UI): ReactElement => ui.page === 'task' ? (conn.ready ? <Detail /> : <section className="view" />) : ui.page === 'inbox' ? <Inbox onOpenSettings={() => openSettings('integrations')} /> : ui.page === 'agents' ? <Agents /> : ui.page === 'chat' ? (ui.chat ? <Conversation key={ui.chat} id={ui.chat} /> : <section className="view" />) : ui.page === 'documents' ? (Documents ? <Documents selectedDocumentId={ui.document} onOpenDocument={openDocument} onDocumentDeleted={() => openTab({ kind: 'documents' })} /> : <section className="view" />) : ui.page === 'settings' ? <Settings /> : ui.page === 'tasks' ? <TasksView loading={!conn.ready} /> : <CalendarView loading={!conn.ready} />;
+  const page = (ui: UI): ReactElement => ui.page === 'task' ? (conn.ready ? <Detail /> : <section className="view" />) : ui.page === 'inbox' ? <Inbox onOpenSettings={() => openSettings('integrations')} /> : ui.page === 'agents' ? <Agents /> : ui.page === 'resources' ? <section className="view"><LinksView /></section> : ui.page === 'chat' ? (ui.chat ? <Conversation key={ui.chat} id={ui.chat} /> : <section className="view" />) : ui.page === 'documents' ? (Documents ? <Documents selectedDocumentId={ui.document} onOpenDocument={openDocument} onDocumentDeleted={() => openTab({ kind: 'documents' })} /> : <section className="view" />) : ui.page === 'settings' ? <Settings /> : ui.page === 'tasks' ? <TasksView loading={!conn.ready} /> : <CalendarView loading={!conn.ready} />;
 
   if (showsFirstRun(cfg)) return <FirstRun />;
   if (needsSetup(cfg, conn)) return <Setup error={conn.error} />;
@@ -164,14 +167,14 @@ function navigate(route: TabRoute, view?: TabView): void {
     if (!(prev.page === 'task' && prev.detail === route.id)) setUI({ page: 'task', detail: route.id, sel: { kind: 'task', id: route.id }, picked: [], editing: null, peek: null });
   } else if (!isShowing(prev, route)) {
     const back = prev.page === 'task' && prev.detail;
-    setUI({ page: route.kind === 'project' ? 'tasks' : route.kind === 'document' ? 'documents' : route.kind, project: route.kind === 'project' ? route.id : null, document: route.kind === 'document' ? route.id : null, chat: route.kind === 'chat' ? route.id : null, tag: back ? prev.tag : null, sel: back ? { kind: 'task', id: back } : null, picked: [], detail: null });
+    setUI({ page: route.kind === 'project' ? 'tasks' : route.kind === 'document' ? 'documents' : route.kind, project: route.kind === 'project' ? route.id : null, document: route.kind === 'document' ? route.id : null, chat: route.kind === 'chat' ? route.id : null, filesTab: false, fileOpen: null, resourceFolder: null, resourceView: null, tag: back ? prev.tag : null, sel: back ? { kind: 'task', id: back } : null, picked: [], detail: null });
     if (back) afterRender(() => document.querySelector(`.row[data-task="${back}"]`)?.scrollIntoView({ block: 'center' }));
   }
   if (view) applyView(view);
 }
 
 /** What each tab keeps of its own; display properties, density and the like stay app-wide. */
-const VIEW_KEYS = ['layout', 'group', 'order', 'hidden', 'showEmpty', 'showSubtasks', 'filters', 'tag', 'collapsed', 'calView', 'agentChat', 'agentShown'] as const;
+const VIEW_KEYS = ['layout', 'group', 'order', 'hidden', 'showEmpty', 'showSubtasks', 'filters', 'tag', 'collapsed', 'calView', 'agentChat', 'agentShown', 'filesTab', 'fileOpen', 'resourceFolder', 'resourceView'] as const;
 type TabScroll = { page: string; sel: string; top: number };
 let scroll: TabScroll | null = null;
 
@@ -201,7 +204,7 @@ function paneUI(route: TabRoute, view: TabView | undefined): UI {
   const page: Partial<UI> = route.kind === 'task'
     ? { page: 'task', detail: route.id }
     : { page: route.kind === 'project' ? 'tasks' : route.kind === 'document' ? 'documents' : route.kind, project: route.kind === 'project' ? route.id : null, document: route.kind === 'document' ? route.id : null, chat: route.kind === 'chat' ? route.id : null, detail: null, tag: null };
-  const idle: Partial<UI> = { sel: null, picked: [], pickAnchor: null, editing: null, peek: null, inboxFocus: null, inboxItem: null, agentFocus: null, agentSeek: null, ghost: null, dropBlock: null, dropDay: null, lift: null, moving: null, pill: null, flash: null };
+  const idle: Partial<UI> = { filesTab: false, fileOpen: null, resourceFolder: null, resourceView: null, sel: null, picked: [], pickAnchor: null, editing: null, peek: null, inboxFocus: null, inboxItem: null, agentFocus: null, agentSeek: null, ghost: null, dropBlock: null, dropDay: null, lift: null, moving: null, pill: null, flash: null };
   return { ...ui, ...page, ...idle, ...(view ? viewPatch(ui, view) : {}) };
 }
 

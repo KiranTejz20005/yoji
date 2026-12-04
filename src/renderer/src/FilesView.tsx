@@ -1,7 +1,7 @@
 // The Tasks page's Files tab: folders and files kept beside your tasks, upload by button or drop, and a viewer (FileViewer).
 // What counts as a file, how they're searched and ordered, and the limits are in src/shared/fileLibrary.ts; Convex keeps them
 // (convex/library.ts). In a project's tab the grid shows that project's files and new uploads join it.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactElement } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactElement, type ReactNode } from 'react';
 import { fileFolderCreate, fileFolderRemove, fileFolderRename, fileMove, fileRemove, fileRename, useFileLibrary, type AgentConn, type LibraryFileRow, type LibraryFolderRow } from '../../shared/agentClient';
 import { cleanFileName, cleanFolderName, folderCounts, inScope, searchFiles, sortFiles, viewerKind, type FileOrder } from '../../shared/fileLibrary';
 import { overviewTab } from '../../shared/tasksModel';
@@ -15,16 +15,17 @@ import { FileViewer, openInApp, saveFile } from './FileViewer';
 import { I } from './icons';
 import { ConfirmDisconnect } from './layers/SettingsIntegrations';
 import { ProfileFace } from './ProfileFace';
+import { openInSplit } from './splitActions';
 import { setUI, toast, useUI } from './store';
 import './FilesView.css';
 
 const ORDERS: FileOrder[] = ['newest', 'oldest', 'name', 'size'];
 /** What a file card carries while it is dragged to a folder; files from outside the app carry 'Files' instead. */
-const DRAG = 'application/x-yoji-file';
+export const DRAG = 'application/x-yoji-file';
 const carrying = (e: DragEvent): boolean => [...e.dataTransfer.types].includes(DRAG);
 
 /** Makes an element a place a dragged file card can be dropped; `hot` says one is over it. */
-function useDropTarget(onFile: (id: string) => void): { hot: boolean; props: { onDragEnter: (e: DragEvent) => void; onDragOver: (e: DragEvent) => void; onDragLeave: (e: DragEvent) => void; onDrop: (e: DragEvent) => void } } {
+export function useDropTarget(onFile: (id: string) => void): { hot: boolean; props: { onDragEnter: (e: DragEvent) => void; onDragOver: (e: DragEvent) => void; onDragLeave: (e: DragEvent) => void; onDrop: (e: DragEvent) => void } } {
   const [hot, setHot] = useState(false);
   return {
     hot,
@@ -45,7 +46,7 @@ function useDropTarget(onFile: (id: string) => void): { hot: boolean; props: { o
 const fail = (e: unknown) => toast(errorText(e), false, 'error');
 const when = (ms: number) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(ms);
 
-function FolderGlyph(): ReactElement {
+export function FolderGlyph(): ReactElement {
   return (
     <svg className="fl-folder-ic" viewBox="0 0 64 52" aria-hidden="true">
       <path d="M4 10a6 6 0 0 1 6-6h14l6 7h24a6 6 0 0 1 6 6v27a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="currentColor" opacity=".55" />
@@ -54,12 +55,20 @@ function FolderGlyph(): ReactElement {
   );
 }
 
-interface MenuItem { key: string; label: string; icon?: ReactElement; danger?: boolean; run: () => void }
+/** One line of a ⋮ menu. `group` puts a heading above the first item of that group, `sep` a rule above the item, and `dot` a colour dot where the icon goes. */
+export interface MenuItem { key: string; label: string; icon?: ReactElement; danger?: boolean; group?: string; sep?: boolean; dot?: string; run: () => void }
 
 /** A ⋮ button and the small menu it opens, closed by Esc, a click elsewhere or choosing an item. */
-function MoreMenu({ label, items }: { label: string; items: MenuItem[] }): ReactElement {
+export function MoreMenu({ label, items, extra, className }: { label: string; items: MenuItem[]; extra?: ReactNode; className?: string }): ReactElement {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
+  // Keep the menu on screen: flip it above the button when there is no room below it.
+  useLayoutEffect(() => {
+    const el = menu.current;
+    if (!at || !el) return;
+    const r = el.getBoundingClientRect();
+    if (r.bottom > window.innerHeight - 8) el.style.top = `${Math.max(8, at.y - 32 - r.height)}px`;
+  }, [at]);
   useEffect(() => {
     if (!at) return;
     const away = (e: PointerEvent) => !menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node) && setAt(null);
@@ -81,7 +90,7 @@ function MoreMenu({ label, items }: { label: string; items: MenuItem[] }): React
     <>
       <button
         ref={button}
-        className={`fl-more ${at ? 'on' : ''}`}
+        className={`fl-more ${className ?? ''} ${at ? 'on' : ''}`}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={!!at}
@@ -98,18 +107,22 @@ function MoreMenu({ label, items }: { label: string; items: MenuItem[] }): React
           ref={menu}
           className="pop fl-menu"
           role="menu"
-          style={{ right: window.innerWidth - at.x, top: Math.min(at.y, window.innerHeight - 40 - items.length * 30) }}
+          style={{ right: window.innerWidth - at.x, top: at.y }}
           onKeyDown={(e) => {
             const all = [...(menu.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])], i = all.indexOf(document.activeElement as HTMLButtonElement);
             if (e.key === 'ArrowDown') (e.preventDefault(), all[(i + 1) % all.length]?.focus());
             else if (e.key === 'ArrowUp') (e.preventDefault(), all[(i - 1 + all.length) % all.length]?.focus());
           }}
         >
-          {items.map((it) => (
-            <button key={it.key} role="menuitem" className={it.danger ? 'danger' : ''} onClick={(e) => (e.stopPropagation(), setAt(null), it.run())}>
-              {it.icon}<span>{it.label}</span>
-            </button>
+          {items.map((it, i) => (
+            <Fragment key={it.key}>
+              {it.group && it.group !== items[i - 1]?.group ? <div className="fl-menu-h" role="presentation">{it.group}</div> : it.sep ? <div className="fl-menu-sep" role="separator" /> : null}
+              <button role="menuitem" className={it.danger ? 'danger' : ''} onClick={(e) => (e.stopPropagation(), setAt(null), it.run())}>
+                {it.dot ? <i className="fl-menu-dot" style={{ background: it.dot }} /> : it.icon}<span>{it.label}</span>
+              </button>
+            </Fragment>
           ))}
+          {extra}
         </div>
       ) : null}
     </>
@@ -117,7 +130,7 @@ function MoreMenu({ label, items }: { label: string; items: MenuItem[] }): React
 }
 
 /** A name that turns into a field when renamed: Enter saves, Esc or a click away leaves it as it was. */
-function NameField({ value, label, onSave, onCancel }: { value: string; label: string; onSave: (v: string) => void; onCancel: () => void }): ReactElement {
+export function NameField({ value, label, onSave, onCancel }: { value: string; label: string; onSave: (v: string) => void; onCancel: () => void }): ReactElement {
   const [text, setText] = useState(value), done = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -151,15 +164,16 @@ function NameField({ value, label, onSave, onCancel }: { value: string; label: s
   );
 }
 
-function FileCard({ file, conn, folders, inFolder, uploader, renaming, setRenaming, onOpen, onDelete }: {
+function FileCard({ file, conn, folders, inFolder, uploader, renaming, setRenaming, onOpen, onSplit, onDelete }: {
   file: LibraryFileRow; conn: AgentConn; folders: LibraryFolderRow[]; inFolder: boolean; uploader: ReactElement;
-  renaming: boolean; setRenaming: (id: string | null) => void; onOpen: () => void; onDelete: () => void;
+  renaming: boolean; setRenaming: (id: string | null) => void; onOpen: () => void; onSplit: () => void; onDelete: () => void;
 }): ReactElement {
   const t2 = useT();
   const [dragging, setDragging] = useState(false);
   const picture = viewerKind(file) === 'image' && file.url ? file.url : null;
   const items: MenuItem[] = [
     { key: 'open', label: t2('files.open'), icon: I.enter, run: onOpen },
+    { key: 'split', label: t2('shell.split.open'), icon: I.split, run: onSplit },
     { key: 'app', label: t2('files.openApp'), icon: I.external, run: () => openInApp(file) },
     { key: 'dl', label: t2('files.download'), icon: I.download, run: () => saveFile(file) },
     { key: 'rename', label: t2('files.rename'), icon: I.pencil, run: () => setRenaming(file._id) },
@@ -356,6 +370,7 @@ export function FilesView(): ReactElement {
                 renaming={renaming === f._id}
                 setRenaming={setRenaming}
                 onOpen={() => setUI({ fileOpen: f._id })}
+                onSplit={() => openInSplit(ui.project ? { kind: 'project', id: ui.project } : { kind: 'tasks' }, { filesTab: true, fileOpen: f._id })}
                 onDelete={() => setAsking({ kind: 'file', file: f })}
               />
             ))}
@@ -370,7 +385,7 @@ export function FilesView(): ReactElement {
       </section>
 
       {over ? <div className="fl-drop" aria-hidden="true"><b>{t2('files.drop')}</b></div> : null}
-      {opened ? <FileViewer file={opened} files={shown.length && shown.some((f) => f._id === opened._id) ? shown : [opened]} onOpen={(id) => setUI({ fileOpen: id })} onClose={() => setUI({ fileOpen: null })} /> : null}
+      {opened ? <FileViewer file={opened} files={shown.length && shown.some((f) => f._id === opened._id) ? shown : [opened]} onOpen={(id) => setUI({ fileOpen: id })} onClose={() => setUI({ fileOpen: null })} onSplit={() => openInSplit(ui.project ? { kind: 'project', id: ui.project } : { kind: 'tasks' }, { filesTab: true, fileOpen: null })} /> : null}
       {asking ? (
         <ConfirmDisconnect
           verb="delete"
