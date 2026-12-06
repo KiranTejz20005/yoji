@@ -6,6 +6,8 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx, type QueryCtx } from './_generated/server';
 import { userMutation, userQuery } from './lib';
+import { removeShares, shareLive, shareModeOf, TOKEN_PATTERN } from './shares';
+import { editBlocker, markdownToDocument } from '../src/shared/sharedEdit';
 
 export const documentFields = {
   title: v.string(),
@@ -272,6 +274,42 @@ export const update = userMutation({
   },
 });
 
+/** The least time between two edits through one shared link. */
+export const EDIT_PACE_MS = 1000;
+
+/**
+ * An edit made through a shared link (POST /share/<token> in http.ts): only a live link in edit mode, only on the
+ * revision the page opened, never faster than EDIT_PACE_MS, and only when Markdown can still hold the whole document.
+ * Answers with what to tell the page instead of throwing, since it is read by a web page and not by a client.
+ */
+export const applySharedEdit = internalMutation({
+  args: { token: v.string(), markdown: v.string(), revision: v.number() },
+  handler: async (ctx, { token, markdown, revision }): Promise<{ ok: true; revision: number; updatedAt: number } | { ok: false; status: number; error: string }> => {
+    const fail = (status: number, error: string) => ({ ok: false as const, status, error });
+    if (!TOKEN_PATTERN.test(token)) return fail(404, 'This link doesn’t work');
+    const share = await ctx.db.query('documentShares').withIndex('by_token', (q) => q.eq('token', token)).first();
+    const now = Date.now();
+    if (!share || !shareLive(share, now)) return fail(404, 'This link doesn’t work any more');
+    if (shareModeOf(share) !== 'edit') return fail(403, 'This link is view-only');
+    if (share.editedAt !== undefined && now - share.editedAt < EDIT_PACE_MS) return fail(429, 'Saving too fast. Wait a second and try again');
+    const current = await ctx.db.get(share.documentId);
+    if (!current) return fail(404, 'This document no longer exists');
+    if (current.revision !== revision) return fail(409, 'This document changed since you opened it. Copy your changes, then reload to see the latest');
+    // The owner may have added something Markdown can't hold since turning editing on; stop rather than drop it.
+    const blocker = editBlocker(current.content);
+    if (blocker) return fail(422, blocker);
+    let next: { title: string; content: string };
+    try { next = markdownToDocument(markdown, current.title); } catch (error) { return fail(422, error instanceof Error ? error.message : 'This can’t be saved'); }
+    const title = validate(next.title, next.content);
+    const nextRevision = current.revision + 1, updatedAt = Math.max(now, current.updatedAt + 1);
+    const patch = { title, content: next.content, revision: nextRevision, updatedAt, preview: documentPreview(next.content), head: documentHead(next.content) };
+    await ctx.db.patch(current._id, patch);
+    await summarize(ctx, { ...current, ...patch });
+    await ctx.db.patch(share._id, { editedAt: now });
+    return { ok: true, revision: nextRevision, updatedAt };
+  },
+});
+
 export const remove = userMutation({
   args: { id: v.string(), revision: v.number() },
   handler: async (ctx, { id, revision }) => {
@@ -282,6 +320,7 @@ export const remove = userMutation({
       await ctx.db.patch(child._id, { parentId: current.parentId });
       await summarize(ctx, { ...child, parentId: current.parentId });
     }
+    await removeShares(ctx, current._id);
     await ctx.db.delete(current._id);
     const summary = await ctx.db.query('documentSummaries').withIndex('by_document', (q) => q.eq('document', current._id)).unique();
     if (summary) await ctx.db.delete(summary._id);

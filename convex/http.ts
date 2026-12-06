@@ -7,6 +7,9 @@ import { receive as slackEvents } from './slackEvents';
 import { serveImage as inboxImage, serve as slackFile } from './fileProxy';
 import type { Provider } from './providers/shared';
 import { privacyPage } from './privacy';
+import { documentDocx, DOCX_TYPE } from '../src/shared/docxWriter';
+import { documentMarkdownText, documentPage, exportName } from '../src/shared/documentRender';
+import { sharedEditPage } from '../src/shared/sharedEditPage';
 import { bindRow, sealTokens } from './tokens';
 import { FLOWER } from './flower';
 import { CANVAS, CANVAS_NAME } from '../src/shared/canvasAgent';
@@ -56,6 +59,51 @@ for (const provider of ['google', 'asana', 'slack', CANVAS] as const) {
 http.route({ path: '/slack/events', method: 'POST', handler: slackEvents });
 http.route({ path: '/slack/file', method: 'GET', handler: slackFile });
 http.route({ path: '/inbox/image', method: 'GET', handler: inboxImage });
+
+const SHARE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-cache' };
+
+/** A shared document: GET /share/<token> is the page, ?format=docx|md|html a download. Anyone with the token reads it; nothing here writes. */
+const sharedDocument = httpAction(async (ctx, req) => {
+  const url = new URL(req.url);
+  const token = url.pathname.replace(/^\/share\//, '').replace(/\/+$/, '');
+  const shared = await ctx.runQuery(internal.shares.resolve, { token });
+  if (!shared) {
+    return new Response('<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Not found</title><body style="font:15px system-ui;margin:15vh auto;max-width:360px;text-align:center;color:#444"><h1 style="font-size:18px">This link doesn’t work</h1><p>The document isn’t shared any more, or the address is wrong.</p>', { status: 404, headers: { ...SHARE_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } });
+  }
+  const format = url.searchParams.get('format'), name = exportName(shared.title);
+  const download = (body: BodyInit, type: string, ext: string) => new Response(body, { headers: { ...SHARE_HEADERS, 'Content-Type': type, 'Content-Disposition': `attachment; filename="${name.replace(/[^ -~]/g, '_')}.${ext}"; filename*=UTF-8''${encodeURIComponent(name)}.${ext}` } });
+  if (format === 'docx') return download(documentDocx(shared.title, shared.content) as BodyInit, DOCX_TYPE, 'docx');
+  if (format === 'md') return download(documentMarkdownText(shared.title, shared.content), 'text/markdown; charset=utf-8', 'md');
+  if (format === 'html') return download(documentPage({ title: shared.title, content: shared.content, updatedAt: shared.updatedAt }), 'text/html; charset=utf-8', 'html');
+  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+  if (shared.mode === 'edit') {
+    const page = sharedEditPage({ title: shared.title, markdown: documentMarkdownText(shared.title, shared.content), revision: shared.revision, shareUrl: `${url.origin}/share/${token}`, nonce, expiresAt: shared.expiresAt });
+    return new Response(page, { headers: { ...SHARE_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': `default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } });
+  }
+  const html = documentPage({ title: shared.title, content: shared.content, updatedAt: shared.updatedAt, shareUrl: `${url.origin}/share/${token}`, nonce });
+  return new Response(html, { headers: { ...SHARE_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': `default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } });
+});
+http.route({ pathPrefix: '/share/', method: 'GET', handler: sharedDocument });
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...SHARE_HEADERS, 'Content-Type': 'application/json; charset=utf-8' } });
+
+/** An edit from a link shared for editing: POST /share/<token> with {markdown, revision}. The link's own mode and expiry decide whether it is taken. */
+const sharedEdit = httpAction(async (ctx, req) => {
+  const url = new URL(req.url);
+  // Only the shared page itself may post: a page on another origin can't edit through someone's link.
+  const origin = req.headers.get('origin');
+  if (origin && origin !== url.origin) return json(403, { error: 'Not allowed from here' });
+  if (!(req.headers.get('content-type') ?? '').startsWith('application/json')) return json(415, { error: 'Send JSON' });
+  const length = Number(req.headers.get('content-length') ?? 0);
+  if (length > 600_000) return json(413, { error: 'This is too long to save' });
+  let body: { markdown?: unknown; revision?: unknown };
+  try { body = await req.json(); } catch { return json(400, { error: 'Send JSON' }); }
+  if (typeof body.markdown !== 'string' || typeof body.revision !== 'number' || !Number.isInteger(body.revision)) return json(400, { error: 'Send the text and its revision' });
+  const token = url.pathname.replace(/^\/share\//, '').replace(/\/+$/, '');
+  const result = await ctx.runMutation(internal.documents.applySharedEdit, { token, markdown: body.markdown, revision: body.revision });
+  return result.ok ? json(200, { revision: result.revision, updatedAt: result.updatedAt }) : json(result.status, { error: result.error });
+});
+http.route({ pathPrefix: '/share/', method: 'POST', handler: sharedEdit });
 
 http.route({ path: '/privacy', method: 'GET', handler: httpAction(async () => privacyPage()) });
 

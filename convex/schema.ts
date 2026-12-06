@@ -11,6 +11,8 @@ import { fileFolderFields, libraryFileFields } from './library';
 import { linkFolderFields, resourceLinkFields } from './links';
 import { resourceCommentFields, resourceFileFields, resourceNoteFields } from './resources';
 import { toolSourceFields } from './toolSources';
+import { contentFields } from './content';
+import { shareFields } from './shares';
 
 export default defineSchema({
   /** Convex Auth's accounts, sessions and tokens (convex/auth.ts). */
@@ -58,6 +60,8 @@ export default defineSchema({
   /** What documents:list shows of each document, kept in step at every write (documents.ts summarize). */
   documentSummaries: defineTable(documentSummaryFields).index('by_document', ['document']).index('by_updated', ['updatedAt']),
   folders: defineTable(folderFields).index('by_parent', ['parentId']),
+  /** A document's shared link: its unguessable token, readable by anyone who has it until sharing stops (convex/shares.ts). */
+  documentShares: defineTable(shareFields).index('by_token', ['token']).index('by_document', ['documentId']),
   /** The Files tab's folders and files (convex/library.ts). */
   fileFolders: defineTable(fileFolderFields),
   /** The Links tab's pasted links, filed by what they are useful for (convex/links.ts). */
@@ -85,6 +89,8 @@ export default defineSchema({
   voiceKeys: defineTable({ service: v.literal('elevenlabs'), apiKey: v.string(), createdAt: v.number() }).index('by_service', ['service']),
   /** The Firecrawl key plain Chats search the web on (convex/webSearch.ts), sealed (tokens.ts). */
   webKeys: defineTable({ service: v.literal('firecrawl'), apiKey: v.string(), createdAt: v.number() }).index('by_service', ['service']),
+  /** The Content page's pieces, their stage, due time and reminder (convex/content.ts). */
+  contentItems: defineTable(contentFields),
   /** MCP servers whose allowed tools yoji Agent may call (convex/toolSources.ts). */
   toolSources: defineTable(toolSourceFields),
 });
