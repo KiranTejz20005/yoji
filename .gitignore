@@ -8,3 +8,11 @@ dist/
 
 # Local Vite render harnesses
 .*-harness/
+
+# Local environment and secrets (.env.example is the tracked template)
+.env
+.env.*
+!.env.example
+
+# Local Claude Code settings
+.claude/settings.local.json
