@@ -14,6 +14,7 @@ import { DEFAULT_THEME, type Theme, type Welcome, type YojiConfig } from '../sha
 import { isTheme } from '../shared/theme';
 import { languagePref } from '../shared/i18n';
 import { defaultShortcut } from '../shared/quickShortcut';
+import { DIGEST_DEFAULT_TIME, validDigestTime } from '../shared/digest';
 
 interface Stored {
   convexUrl: string;
@@ -22,6 +23,10 @@ interface Stored {
   notifications: boolean;
   inboxNotifications: boolean;
   pausedUntil?: number;
+  digest?: boolean;
+  digestTime?: string;
+  /** The day (local) the last digest went out, so it comes once a day. */
+  digestSent?: string;
   theme: Theme;
   welcome?: Welcome;
   language?: string;
@@ -136,6 +141,8 @@ export function settings(): YojiConfig {
     notifications: stored.notifications,
     inboxNotifications: stored.inboxNotifications ?? true,
     pausedUntil: stored.pausedUntil && stored.pausedUntil > Date.now() ? stored.pausedUntil : 0,
+    digest: stored.digest ?? true,
+    digestTime: validDigestTime(stored.digestTime) ? stored.digestTime : DIGEST_DEFAULT_TIME,
     theme: isTheme(stored.theme) ? stored.theme : DEFAULT_THEME,
     ...(stored.welcome === 'flow' || stored.welcome === 'checklist' || stored.welcome === 'done' ? { welcome: stored.welcome } : {}),
     language: languagePref(stored.language),
@@ -144,6 +151,13 @@ export function settings(): YojiConfig {
 
 export function saveSettings(patch: Partial<YojiConfig>): void {
   stored = { ...stored, ...patch };
+  write();
+}
+
+/** The day the last digest went out, and recording that one did. */
+export const digestSentDay = (): string | undefined => stored.digestSent;
+export function markDigestSent(day: string): void {
+  stored.digestSent = day;
   write();
 }
 

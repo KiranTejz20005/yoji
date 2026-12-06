@@ -103,6 +103,7 @@ const REQUESTS: Record<string, string> = {
   'src/renderer/src/fileUploads.ts': 'fetch: a Files tab upload to the deployment’s storage upload URL',
   'src/renderer/src/download.tsx': 'fetch: a blob: or data: URL this page holds; https links download in main',
   'src/renderer/src/platform.ts': 'fetch and XMLHttpRequest: the browser preview’s bridge only; the desktop app’s goes through main (preload)',
+  'src/shared/sharedEditPage.ts': 'fetch: the script of the separate web page a link shared for editing serves (convex/http.ts), posting back to its own address; never runs in the app',
 };
 
 describe('what the page connects to', () => {
