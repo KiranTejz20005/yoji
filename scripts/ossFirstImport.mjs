@@ -332,7 +332,7 @@ async function main() {
   const committed = join(out, 'committed');
   mkdirSync(committed);
   const archive = spawnSync('git', ['--git-dir', repo, 'archive', '--format=tar', 'main'], { maxBuffer: 1 << 30, env: { ...process.env, ...CLEAN } });
-  if (archive.status !== 0 || spawnSync('tar', ['-x'], { cwd: committed, input: archive.stdout }).status !== 0) throw new Refusal(["couldn't unpack the import commit to check it."]);
+  if (archive.status !== 0 || spawnSync('tar', ['-x', '-f', '-'], { cwd: realpathSync(committed), input: archive.stdout }).status !== 0) throw new Refusal(["couldn't unpack the import commit to check it."]);
   const gate = spawnSync(process.execPath, [join(ROOT, 'scripts', 'leakcheck.mjs'), '--dir', committed], { stdio: 'inherit' });
   if (gate.status !== 0) {
     rmSync(committed, { recursive: true, force: true });
