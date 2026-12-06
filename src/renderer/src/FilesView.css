@@ -73,6 +73,10 @@ button.fl-folder-main:hover{background:var(--hover)}
 .fl-viewer{position:fixed;inset:0;z-index:58;display:flex;align-items:center;justify-content:center;padding:28px;background:rgb(0 0 0/.58);backdrop-filter:blur(4px)}
 :is(.mac,.os-windows) .fl-viewer{padding-top:48px}
 .fv-card{width:min(980px,100%);height:min(720px,100%);display:flex;flex-direction:column;border-radius:16px;background:var(--bg);border:1px solid var(--b2);box-shadow:var(--sh-pop);overflow:hidden;outline:0}
+/* A PDF page is portrait, so its card is a tall book-shaped column (about 2:3 page plus the bar) that fills the window height, not the wide default. */
+.fv-card.pdf{height:100%;width:min(max(calc((100vh - 128px) * .68 + 104px),720px),100%)}
+.fv-card.pdf .fv-stage{padding:14px 52px}
+.fv-card.pdf .fv-pdf{width:100%}
 .fv-bar{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px 0 20px;border-bottom:1px solid var(--b1)}
 .fv-bar .btn{flex:none}
 .fv-bar .sp{flex:1}
