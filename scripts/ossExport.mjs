@@ -61,7 +61,7 @@ if (missing.length) fail(`the export is missing ${missing.join(', ')}, which fir
 
 const archive = spawnSync('git', ['archive', '--format=tar', sha, '--', ...entries.map((e) => prefix + e.path)], { cwd: top, maxBuffer: 1 << 30 });
 if (archive.status !== 0) fail(`git archive failed: ${archive.stderr}`);
-const untar = spawnSync('tar', ['-x', `--strip-components=${prefix.split('/').filter(Boolean).length}`], { cwd: tree, input: archive.stdout });
+const untar = spawnSync('tar', ['-x', '-f', '-', `--strip-components=${prefix.split('/').filter(Boolean).length}`], { cwd: tree, input: archive.stdout });
 if (untar.status !== 0) fail(`tar failed: ${untar.stderr}`);
 console.log(`oss:export: ${entries.length} files from ${short}`);
 
