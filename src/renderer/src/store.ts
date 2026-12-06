@@ -111,7 +111,7 @@ export type ResourceView =
   | { kind: 'panel'; itemKind: 'link' | 'file'; id: string };
 
 export interface UI {
-  page: 'tasks' | 'cal' | 'documents' | 'inbox' | 'agents' | 'resources' | 'task' | 'settings' | 'chat';
+  page: 'tasks' | 'cal' | 'documents' | 'inbox' | 'agents' | 'resources' | 'content' | 'task' | 'settings' | 'chat';
   document: string | null;
   /** The conversation (its Agents key) a chat page shows on its own, opened from Favorites. */
   chat: string | null;

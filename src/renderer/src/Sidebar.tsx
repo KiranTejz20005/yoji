@@ -2,21 +2,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { fitSidebar, useSideFit } from './sideFit';
 import type { Task } from '../../shared/types';
-import { createProject, goPage, openAgents, moveProject, moveToGroup, openAccount, openCmdk, openMenu, openProject, openQuick, projectMenu, renameProject, revealTask } from './actions';
+import { createProject, goPage, moveProject, moveToGroup, openAccount, openCmdk, openMenu, openProject, openQuick, projectMenu, renameProject, revealTask } from './actions';
 import { overdueItems, TasksNav } from './Overdue';
 import { getModel, useConn, useModel } from './data';
 import { DocumentIcon, I, Logo, ProjectIcon } from './icons';
+import { ContentIcon } from './ContentIcon';
 import { openIconPicker, ProjectIconPickerHost, usePickerProject } from './ProjectIconPicker';
 import { setUI, useUI } from './store';
-import { InboxIcon } from './Inbox';
-import { useCaptains, useInboxUnread } from './integrationsData';
+import { useCaptains } from './integrationsData';
 import { ConnectionLine } from './Connection';
 import { ProfileFace } from './ProfileFace';
 import { useWorkspaceName } from './accounts';
-import { captainsBadge } from '../../shared/captains';
 import { openTab } from './Tabs';
-import { anyWorking } from '../../shared/agents';
-import { countLabel, GridIcon, ThinkingIcon, useAgents, useNow } from './agentsUi';
+import { useAgents, useNow } from './agentsUi';
 import { keyCap, keyText } from './platform';
 import { FavoritesNav } from './FavoritesNav';
 import { useT } from '../../shared/i18n/react';
@@ -71,11 +69,9 @@ function TasksRow({ side, on }: { side: RefObject<HTMLElement | null>; on: boole
 }
 
 export function Sidebar(): ReactElement {
-  const ui = useUI(), unread = useInboxUnread();
+  const ui = useUI();
   const agents = useAgents(useNow());
   const captains = useCaptains(ui.page === 'agents').captains;
-  const capWait = captainsBadge(captains ?? []);
-  const needs = agents.needsYou + capWait;
   const side = useRef<HTMLElement>(null);
   const workspace = useWorkspaceName(), t = useT();
   useSideFit(side);
@@ -102,15 +98,7 @@ export function Sidebar(): ReactElement {
         </button>
       </div>
       <nav className="nav">
-        <button className={`ni ${ui.page === 'inbox' ? 'on' : ''}`} onClick={() => openTab({ kind: 'inbox' })}>
-          <span className="ni-ic"><InboxIcon /></span><span className="ni-t">{t('tasks.place.inbox')}</span>
-          {unread ? <span className="n unread" aria-label={t('shell.nav.unread', { count: unread })}>{countLabel(unread)}</span> : null}
-        </button>
         <TasksRow side={side} on={ui.page === 'tasks' && !ui.tag && !ui.project} />
-        <button className={`ni ${ui.page === 'agents' ? 'on' : ''}`} onClick={() => openAgents()}>
-          <span className="ni-ic">{anyWorking(agents.chats) ? <ThinkingIcon live /> : <GridIcon />}</span><span className="ni-t">{t('tasks.place.agents')}</span>
-          {needs ? <span className="n unread" aria-label={t('shell.nav.new', { count: needs })}>{countLabel(needs)}</span> : null}
-        </button>
         <button className={`ni ${ui.page === 'cal' ? 'on' : ''}`} onClick={() => goPage('cal')}>
           <span className="ni-ic">{I.cal}</span><span className="ni-t">{t('tasks.place.calendar')}</span>
         </button>
@@ -119,6 +107,9 @@ export function Sidebar(): ReactElement {
         </button>
         <button className={`ni ${ui.page === 'resources' ? 'on' : ''}`} onClick={() => openTab({ kind: 'resources' })}>
           <span className="ni-ic">{I.link}</span><span className="ni-t">{t('links.place')}</span>
+        </button>
+        <button className={`ni ${ui.page === 'content' ? 'on' : ''}`} onClick={() => openTab({ kind: 'content' })}>
+          <span className="ni-ic"><ContentIcon /></span><span className="ni-t">{t('content.place')}</span>
         </button>
       </nav>
       <div className="side-scroll">

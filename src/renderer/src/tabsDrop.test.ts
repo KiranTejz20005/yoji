@@ -21,7 +21,7 @@ const pointer = (type: string, clientX: number) => new MouseEvent(type, { bubble
 
 describe('Mac tab strip drop', () => {
   it.each([2, 3])('clears the neighbours’ drag offsets and transition before the tabs reorder, dropping on slot %i', async (slot) => {
-    localStorage.setItem('yoji.tabs', serializeTabs({ tabs: [{ kind: 'agents' }, { kind: 'inbox' }, { kind: 'tasks' }, { kind: 'cal' }], active: 'agents' }));
+    localStorage.setItem('yoji.tabs', serializeTabs({ tabs: [{ kind: 'documents' }, { kind: 'resources' }, { kind: 'tasks' }, { kind: 'cal' }], active: 'documents' }));
     vi.resetModules();
     const { Tabs } = await import('./Tabs');
     vi.useFakeTimers();
@@ -29,6 +29,7 @@ describe('Mac tab strip drop', () => {
     const root = createRoot(host);
     act(() => root.render(createElement(Tabs, { onNavigate: () => undefined })));
     const strip = host.querySelector<HTMLElement>('.tabs-scroll')!;
+    const labels = Array.from(strip.querySelectorAll('.tabs-label')).map((el) => el.textContent!);
     const tab = host.querySelector<HTMLElement>('.tabs-tab')!;
     act(() => { tab.dispatchEvent(pointer('pointerdown', 10)); });
     act(() => { tab.dispatchEvent(pointer('pointermove', 10 + slot * 162 + 40)); });
@@ -50,7 +51,7 @@ describe('Mac tab strip drop', () => {
     expect(undrag).toBeLessThan(reorder);
     expect(unshift.length).toBe(slot);
     expect(unshift.every((i) => i < reorder)).toBe(true);
-    expect(Array.from(strip.querySelectorAll('.tabs-label')).map((el) => el.textContent)).toEqual(['Inbox', 'Tasks', 'Calendar'].toSpliced(slot, 0, 'Agents'));
+    expect(Array.from(strip.querySelectorAll('.tabs-label')).map((el) => el.textContent)).toEqual(labels.slice(1).toSpliced(slot, 0, labels[0]!));
     act(() => root.unmount());
     host.remove();
   });

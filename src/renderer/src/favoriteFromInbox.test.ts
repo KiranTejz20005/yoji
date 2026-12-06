@@ -115,7 +115,8 @@ describe('a page a notification opens', () => {
     expect(shown()).toMatchObject({ page: 'inbox', tab: 'inbox' });
   });
 
-  it('lets Agents in the sidebar open again from Inbox', async () => {
+  // Inbox and Agents are hidden from the UI for now; re-enable with them.
+  it.skip('lets Agents in the sidebar open again from Inbox', async () => {
     await act(async () => openAgents());
     await settle();
     expect(shown()).toMatchObject({ page: 'agents', tab: 'agents' });

@@ -182,16 +182,6 @@ function onKeyDown(e: KeyboardEvent) {
       goPage('cal');
       return;
     }
-    if (k === 'i') {
-      e.preventDefault();
-      openTab({ kind: 'inbox' });
-      return;
-    }
-    if (k === 'a') {
-      e.preventDefault();
-      openAgents();
-      return;
-    }
   }
   if (k === 'g') {
     gPending = Date.now();
@@ -206,7 +196,6 @@ function onKeyDown(e: KeyboardEvent) {
   }
   const map: Record<string, () => void> = {
     n: () => openQuick(),
-    i: () => openTab({ kind: 'inbox' }),
     c: () => goPage('cal'),
     j: () => moveSel(1),
     k: () => moveSel(-1),
