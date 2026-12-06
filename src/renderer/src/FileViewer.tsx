@@ -15,6 +15,8 @@ import { I } from './icons';
 import { bridge } from './platform';
 import { useSplitShown } from './splitActions';
 import { toast, usePaneLive } from './store';
+import { CONTEXT_TEXT_MAX } from '../../shared/agent';
+import { askAboutText } from './agentAsk';
 
 type Loaded<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'failed' };
 const loading = { state: 'loading' } as const;
@@ -28,6 +30,36 @@ async function bytesOf(url: string): Promise<ArrayBuffer> {
   const viaMain = await bridge.readPdf(url);
   if (!viaMain) throw new Error('unreadable');
   return viaMain;
+}
+
+/** The words of a PDF's first pages, stopping once there are more than an agent turn reads. Empty for scanned pictures. */
+async function pdfWords(url: string): Promise<string> {
+  const [pdfjs, worker, bytes] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url'), bytesOf(url)]);
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useWasm: false });
+  const pdf = await task.promise;
+  try {
+    let out = '';
+    for (let n = 1; n <= Math.min(pdf.numPages, 80) && out.length <= CONTEXT_TEXT_MAX; n++) {
+      const content = await (await pdf.getPage(n)).getTextContent();
+      out += `${content.items.map((i) => ('str' in i ? i.str + (i.hasEOL ? '\n' : ' ') : '')).join('')}\n\n`;
+    }
+    return out;
+  } finally {
+    void task.destroy();
+  }
+}
+
+/** Asks the agent about a PDF or text file: reads its words here, then hands them over (agentAsk.ts). */
+async function askAboutFile(file: ViewerFile, kind: 'pdf' | 'text'): Promise<void> {
+  if (!file.url) return;
+  try {
+    const words = kind === 'pdf' ? await pdfWords(file.url) : file.size > TEXT_VIEW_MAX ? '' : await fetch(file.url).then((r) => (r.ok ? r.text() : ''));
+    if (kind === 'pdf' && !words.trim()) return void toast(t('content.ask.pdfFailed'), false, 'info');
+    askAboutText('file', file.name, words, 'summarize', file._id);
+  } catch {
+    toast(t(kind === 'pdf' ? 'content.ask.pdfFailed' : 'files.previewFailed'), false, 'error');
+  }
 }
 
 /** A PDF's pages, each drawn when it nears the screen, at the width of the column. */
@@ -204,6 +236,7 @@ export function FileViewer({ file, files, onOpen, onClose, onSplit }: { file: Vi
             <span>{fileLabel(file)} · {fileSize(file.size)}{ids.length > 1 ? ` · ${at + 1} / ${ids.length}` : ''}</span>
           </div>
           <span className="sp" />
+          {kind === 'pdf' || kind === 'text' ? <button className="btn ghost" onClick={() => void askAboutFile(file, kind)}>{I.compose}<span>{t2('content.ask.summarize')}</span></button> : null}
           {onSplit && !splitShown ? <button className="btn ghost" onClick={onSplit}>{I.split}<span>{t2('shell.split.open')}</span></button> : null}
           {kind !== 'other' ? <button className="btn ghost" onClick={() => openInApp(file)}>{I.external}<span>{t2('files.openApp')}</span></button> : null}
           <button className="btn ghost" onClick={() => saveFile(file)}>{I.download}<span>{t2('files.download')}</span></button>

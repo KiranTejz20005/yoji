@@ -1,0 +1,95 @@
+/* The Content page (ContentView.tsx): a board of stages with an editor panel beside it. Cards glide between columns
+   with useFlip (motion.ts); the rest of the motion here is short and on transform and opacity only. */
+.ct{padding:14px 24px 20px;gap:14px;min-width:0}
+.ct-head h1{margin:0;font-size:22px;font-weight:650;letter-spacing:-.01em}
+.ct-head p{margin:3px 0 0;color:var(--text-3);font-size:13px}
+.ct-body{flex:1;min-height:0;display:flex;position:relative}
+/* Six columns share the width end to end; below 168px each they scroll sideways instead of squeezing. */
+.ct-board{flex:1;min-width:0;display:flex;gap:12px;overflow-x:auto;padding-bottom:6px}
+
+.ct-col{flex:1 1 0;min-width:168px;display:flex;flex-direction:column;min-height:0;border-radius:14px;background:var(--panel);border:1px solid var(--b1);transition:border-color var(--dur-fast) var(--ease-standard),background var(--dur-base) var(--ease-standard)}
+.ct-col>header{display:flex;align-items:center;gap:6px;padding:10px 10px 6px 14px}
+.ct-col h2{margin:0;flex:1;font-size:13px;font-weight:600;display:flex;align-items:center;gap:7px}
+.ct-col h2 span{color:var(--text-3);font-weight:500;font-variant-numeric:tabular-nums}
+.ct-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 10px 12px}
+.ct-empty{margin:6px 4px;color:var(--text-3);font-size:12px}
+.ct-drop-end{height:2px;margin:-2px 6px 0;border-radius:2px;background:var(--acc);animation:ct-fade var(--dur-fast) var(--ease-enter) both}
+
+/* Cards. */
+.ct-card{position:relative;display:flex;flex-direction:column;gap:7px;text-align:left;padding:10px 12px 10px;border-radius:11px;background:var(--well);border:1px solid transparent;color:var(--text);cursor:grab;outline:0;
+  transition:background var(--dur-fast) var(--ease-standard),border-color var(--dur-fast) var(--ease-standard),opacity var(--dur-base) var(--ease-standard),transform var(--dur-fast) var(--ease-enter),box-shadow var(--dur-base) var(--ease-standard)}
+.ct-card:hover{border-color:var(--b1);box-shadow:var(--sh-card)}
+.ct-card:active{transform:scale(.988)}
+:where(:root:not(.pointer)) .ct-card:focus-visible{box-shadow:var(--focus-ring-round)}
+.ct-card.open{border-color:color-mix(in oklab,var(--acc) 60%,var(--b1))}
+.ct-card.fresh{animation:ct-in var(--dur-base) var(--ease-enter) both}
+.ct-card.dragging{opacity:.4;transform:scale(.975)}
+/* While dragging, only the card under the pointer shows its border; the column itself stays quiet. */
+.ct-card.target{border-color:color-mix(in oklab,var(--acc) 70%,var(--b1))}
+.ct-card.done .ct-title{color:var(--text-3)}
+.ct-card.drop-above::before{content:'';position:absolute;left:6px;right:6px;top:-5px;height:2px;border-radius:2px;background:var(--acc);animation:ct-fade var(--dur-fast) var(--ease-enter) both}
+.ct-top{display:flex;gap:9px;align-items:flex-start}
+.ct-title{flex:1;min-width:0;font-size:13.5px;font-weight:560;line-height:1.35;overflow-wrap:anywhere;transition:color var(--dur-base) var(--ease-standard)}
+.ct-notes{color:var(--text-3);font-size:12px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding-left:25px}
+.ct-meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-left:25px}
+
+/* The tick that marks a piece posted. */
+.ct-check{position:relative;flex:none;display:inline-flex;margin-top:1px;cursor:pointer}
+.ct-check input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.ct-box{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--text-3);display:inline-flex;align-items:center;justify-content:center;color:transparent;transition:background var(--dur-fast) var(--ease-standard),border-color var(--dur-fast) var(--ease-standard),color var(--dur-fast) var(--ease-standard),transform var(--dur-fast) var(--ease-enter)}
+.ct-check:hover .ct-box{border-color:var(--text-2)}
+.ct-check input:checked+.ct-box{background:var(--acc-fill);border-color:var(--acc-fill);color:var(--on-acc);animation:ct-pop var(--dur-base) var(--ease-enter)}
+:where(:root:not(.pointer)) .ct-check input:focus-visible+.ct-box{box-shadow:var(--focus-ring-round)}
+
+/* Platform pills. */
+.ct-chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:10px;font-size:11px;font-weight:550;white-space:nowrap;background:color-mix(in oklab,var(--chip,var(--text-3)) 18%,transparent);color:color-mix(in oklab,var(--chip,var(--text-3)) 72%,var(--text))}
+.ct-chip.more{--chip:var(--text-3)}
+.p-x{--chip:var(--text-2)}.p-youtube{--chip:var(--red)}.p-instagram{--chip:var(--purple)}.p-linkedin{--chip:var(--blue)}.p-tiktok{--chip:var(--green)}
+.p-facebook{--chip:var(--blue)}.p-threads{--chip:var(--text-2)}.p-reddit{--chip:var(--orange)}.p-pinterest{--chip:var(--red)}
+.ct-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ct-chips .ct-chip{height:24px;padding:0 10px;opacity:.5;cursor:pointer;border:0;font-family:inherit;transition:opacity var(--dur-fast) var(--ease-standard),transform var(--dur-fast) var(--ease-enter)}
+.ct-chips .ct-chip:hover{opacity:.85}
+.ct-chips .ct-chip:active{transform:scale(.95)}
+.ct-chips .ct-chip.on{opacity:1}
+
+/* The + on a card and its platform menu. */
+.ct-tagmenu{position:relative;display:inline-flex}
+.ct-tagbtn{width:20px;height:20px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--text-3);opacity:.6;transition:opacity var(--dur-fast) var(--ease-standard),background var(--dur-fast) var(--ease-standard)}
+.ct-tagbtn svg{width:11px;height:11px}
+.ct-card:hover .ct-tagbtn,.ct-card:focus-within .ct-tagbtn,.ct-tagbtn[aria-expanded=true]{opacity:1}
+.ct-tagbtn:hover{background:var(--sec);color:var(--text)}
+.ct-pop{position:fixed;z-index:60;width:236px;padding:10px;border-radius:12px;background:var(--panel);border:1px solid var(--b1);box-shadow:var(--sh-pop,0 8px 28px rgba(0,0,0,.35));transform-origin:top left;animation:ct-pop-in var(--dur-base) var(--ease-enter) both}
+
+.ct-due{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text-3)}
+.ct-due.soon{color:var(--orange)}
+.ct-due.overdue{color:var(--red);font-weight:600}
+.ct-bell{font-size:7px;opacity:.7}
+
+/* Adding a piece. */
+.ct-add{display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:11px;background:var(--well);border:1px solid color-mix(in oklab,var(--acc) 55%,var(--b1));animation:ct-in var(--dur-base) var(--ease-enter) both}
+.ct-add-input{height:30px;padding:0 4px;background:none;border:0;outline:0;color:var(--text);font:inherit;font-size:13.5px}
+
+/* The editor beside the board. */
+.ct-editor{position:absolute;top:0;right:0;bottom:6px;z-index:30;width:min(340px,100%);box-shadow:-12px 0 32px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:14px;overflow-y:auto;padding:14px;border-radius:14px;background:var(--panel);border:1px solid var(--b1);animation:ct-slide var(--dur-base) var(--ease-enter) both}
+.ct-editor>header{display:flex;align-items:center;gap:6px}
+.ct-edit-title{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font:inherit;font-size:16px;font-weight:620}
+.ct-field{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-3)}
+.ct-field.grow{flex:1;min-height:120px}
+.ct-field small{color:var(--text-3)}
+.ct-field input,.ct-field select,.ct-field textarea{background:var(--well);border:1px solid var(--b1);border-radius:8px;padding:7px 9px;color:var(--text);font:inherit;font-size:13px;outline:0}
+.ct-field input:focus,.ct-field select:focus,.ct-field textarea:focus{border-color:color-mix(in oklab,var(--acc) 55%,var(--b1))}
+.ct-field select:disabled{opacity:.5}
+.ct-field textarea{flex:1;resize:none;line-height:1.5}
+.ct-row{display:flex;gap:8px;align-items:center}
+.ct-row input{flex:1;min-width:0}
+.ct-editor footer{display:flex;justify-content:flex-end}
+.btn.danger{color:var(--red)}
+
+@keyframes ct-in{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes ct-fade{from{opacity:0}to{opacity:1}}
+@keyframes ct-pop{0%{transform:scale(.8)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes ct-pop-in{from{opacity:0;transform:scale(.96) translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes ct-slide{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+  .ct *,.ct-card,.ct-add,.ct-editor{animation:none!important;transition:none!important}
+}

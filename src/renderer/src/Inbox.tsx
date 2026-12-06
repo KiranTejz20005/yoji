@@ -19,6 +19,7 @@ import { layerOpen, setUI, toast, usePaneLive, useUI, type Picker } from './stor
 import { inSubmenu, subArrow, useSubmenu } from './layers/Submenu';
 import { chatKeyOf, draftKey, readDraft, type ChatSend } from '../../shared/agents';
 import { itemLabel } from '../../shared/agent';
+import { askAgent } from './agentAsk';
 import { mergeDraft, takeDraft, useOfferedDraft } from '../../shared/agentClient';
 import { reactedWith } from '../../shared/inboxReactions';
 import { continueArgs, goneChat, newRequestId } from '../../shared/newChat';
@@ -383,6 +384,8 @@ export function Inbox({ onOpenSettings }: { onOpenSettings?: () => void }): Reac
       },
     },
     ...(item.provider === CANVAS ? [] : [{ label: t(item.pinnedAt ? 'inbox.unpin' : 'inbox.pin'), icon: I.pin, keys: ['P'], run: () => act(src.pin([item._id], !item.pinnedAt)) }]),
+    // Last, so the keys and Preview that read the actions by place are unmoved. An item that already has a task has nothing to turn.
+    ...(item.taskId || item.provider === CANVAS ? [] : [{ label: t('content.ask.itemTasks'), icon: I.compose, keys: [] as string[], run: () => askAgent({ kind: 'item', label: itemLabel(item), ids: [item._id] }, t('content.ask.sendItemTasks')) }]),
   ];
 
   useEffect(() => {

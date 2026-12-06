@@ -1,5 +1,6 @@
 // Settings (⌘,): a page with its own section nav. Profile, Preferences, Notifications, Shortcuts, Devices (with the server), Tags (create, rename, recolor, reorder, delete), Agents, Integrations, Chats (the default chat model and model providers; the old Models section opens it), yoji Agent (instructions and skills) and Agent tools.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { validDigestTime } from '../../../shared/digest';
 import { type Theme } from '../../../shared/bridge';
 import { defaultShortcut } from '../../../shared/quickShortcut';
 import { createTag, deleteTag, moveTag, recolorTag, renameTag, showKeys, TAG_COLORS } from '../actions';
@@ -308,6 +309,12 @@ function Notifications(): ReactElement {
           <Switch on={!!(cfg?.notifications || cfg?.inboxNotifications)} label={t('settings.notif.show')} disabled={!inElectron} onChange={(on) => void saveConfig({ notifications: on, inboxNotifications: on })} />
         </Row>
         <PauseRow until={cfg?.pausedUntil ?? 0} disabled={!inElectron} />
+        <Row title={t('content.digest.setting')} desc={t('content.digest.settingDesc')}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <input type="time" className="dsel" aria-label={t('content.digest.time')} value={cfg?.digestTime ?? '08:30'} disabled={!inElectron || !cfg?.digest} onChange={(e) => { if (validDigestTime(e.target.value)) void saveConfig({ digestTime: e.target.value }); }} />
+            <Switch on={!!cfg?.digest} label={t('content.digest.setting')} disabled={!inElectron} onChange={(on) => void saveConfig({ digest: on })} />
+          </div>
+        </Row>
       </div>
       {inElectron ? null : <p className="st-note">{t('settings.notif.browserNote')}</p>}
       {prefs ? (
