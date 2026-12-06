@@ -224,7 +224,7 @@ export function FileViewer({ file, files, onOpen, onClose, onSplit }: { file: Vi
     <div className="fl-viewer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={root}
-        className="fv-card"
+        className={`fv-card ${kind}`}
         role="dialog"
         aria-modal="true"
         aria-label={t2('files.viewer', { name: file.name })}

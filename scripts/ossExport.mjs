@@ -17,7 +17,7 @@
 // --verify then installs the export on its own and runs its typecheck, tests and build. --public <git url> reads
 // another public repo (YOJI_PUBLIC_REMOTE does the same).
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLEAN, REQUIRED, excluded, exportCommitEnv, macOnlyProblems, privateOnly, published, unlisted, unlistedProblem } from './ossPaths.mjs';
@@ -61,7 +61,7 @@ if (missing.length) fail(`the export is missing ${missing.join(', ')}, which fir
 
 const archive = spawnSync('git', ['archive', '--format=tar', sha, '--', ...entries.map((e) => prefix + e.path)], { cwd: top, maxBuffer: 1 << 30 });
 if (archive.status !== 0) fail(`git archive failed: ${archive.stderr}`);
-const untar = spawnSync('tar', ['-x', `--strip-components=${prefix.split('/').filter(Boolean).length}`], { cwd: tree, input: archive.stdout });
+const untar = spawnSync('tar', ['-x', '-f', '-', `--strip-components=${prefix.split('/').filter(Boolean).length}`], { cwd: realpathSync(tree), input: archive.stdout });
 if (untar.status !== 0) fail(`tar failed: ${untar.stderr}`);
 console.log(`oss:export: ${entries.length} files from ${short}`);
 
