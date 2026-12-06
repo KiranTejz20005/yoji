@@ -220,7 +220,7 @@ export function CalendarView({ loading = false }: { loading?: boolean }): ReactE
         </div>
       ) : null}
       {ui.calView === 'month' ? <MonthView days={days} month={new Date(ui.anchor).getMonth()} external={external} /> : <div className="calwrap" aria-busy={shown === 'loading' || undefined}>
-        <div className="cal" ref={calRef} style={{ '--days': days.map((d) => (we(d) ? 'minmax(0,.55fr)' : 'minmax(0,1fr)')).join(' ') } as CSSProperties}>
+        <div className="cal" ref={calRef} style={{ '--days': days.map(() => 'minmax(0,1fr)').join(' ') } as CSSProperties}>
           <div className="dhead">
             <div className="gut">
               <button className="newbtn" title={`${tr('calendar.newTask')}  N`} onClick={() => openQuick()}>
