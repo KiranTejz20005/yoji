@@ -16,3 +16,10 @@ dist/
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+
+# Test and tool output
+coverage/
