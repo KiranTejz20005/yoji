@@ -1,6 +1,6 @@
 /** `copy` tells apart tabs that show the same page; the first such tab has none, duplicates count up from 2. */
 export type PageRoute =
-  | { kind: 'tasks' | 'cal' | 'documents' | 'inbox' | 'agents' | 'resources' | 'settings'; copy?: number }
+  | { kind: 'tasks' | 'cal' | 'documents' | 'inbox' | 'agents' | 'resources' | 'content' | 'settings'; copy?: number }
   | { kind: 'project' | 'document' | 'chat'; id: string; copy?: number };
 
 /** A task page remembers the page it was opened from, so Escape can go back to it. */
@@ -142,7 +142,7 @@ const withCopy = <T extends TabRoute>(route: T, value: object): T =>
 function parsePage(value: unknown): PageRoute | null {
   if (!value || typeof value !== 'object' || !('kind' in value)) return null;
   const { kind } = value;
-  if (kind === 'tasks' || kind === 'cal' || kind === 'documents' || kind === 'inbox' || kind === 'agents' || kind === 'resources') return withCopy({ kind }, value);
+  if (kind === 'tasks' || kind === 'cal' || kind === 'documents' || kind === 'resources' || kind === 'content') return withCopy({ kind }, value);
   if (kind === 'settings') return { kind };
   if ((kind === 'project' || kind === 'document' || kind === 'chat') && 'id' in value && typeof value.id === 'string' && value.id.trim()) return withCopy({ kind, id: value.id }, value);
   return null;

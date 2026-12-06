@@ -3,7 +3,7 @@
 // runs the loop, executes writes through the same runOp the apps use, and keeps each reply's change cards with their undo.
 import { ConvexError, v, type Infer } from 'convex/values';
 import type { WithoutSystemFields } from 'convex/server';
-import { CallError, itemRef, needsApproval, parseStep, planCalls, planDraft, planHandoff, readsUntrusted, runRead, sourceLinks, sourceSpecs, systemPrompt, toolDraft, toolSpec, userTurn, type AgentCall, type ChangeLine, type DocRef, type Plan, type SourceSpec, type ToolSpec, type WCaptain, type World } from '../src/shared/agent';
+import { CallError, clipContext, itemRef, needsApproval, parseStep, planCalls, planDraft, planHandoff, readsUntrusted, runRead, sourceLinks, sourceSpecs, systemPrompt, TEXT_CONTEXTS, toolDraft, toolSpec, userTurn, type AgentCall, type AgentContext, type ChangeLine, type DocRef, type Plan, type SourceSpec, type ToolSpec, type WCaptain, type World } from '../src/shared/agent';
 import { namedRefs, withoutFormatTalk } from '../src/shared/agentReply';
 import { runsWithoutAsking } from '../src/shared/toolTrust';
 import { TAG_COLORS } from '../src/shared/edits';
@@ -152,6 +152,17 @@ async function cardOf(ctx: MutationCtx, messageId: string, cardId: string): Prom
 
 const withCard = (m: Doc<'agentMessages'>, i: number, card: Card) => m.cards.map((c, j) => (j === i ? card : c));
 
+/**
+ * The context a message arrives with, as it is stored: a document, file or note keeps its words (cut to
+ * CONTEXT_TEXT_MAX, however the client cut them) and the button that asked; every other kind is just its label and ids.
+ */
+export function cleanContext(c: AgentContext): AgentContext {
+  const label = c.label.slice(0, 300);
+  if (!TEXT_CONTEXTS.includes(c.kind)) return { kind: c.kind, label, ...(c.ids ? { ids: c.ids } : {}) };
+  const cut = c.text ? clipContext(c.text) : null;
+  return { kind: c.kind, label, ...(c.ids ? { ids: c.ids } : {}), ...(c.intent ? { intent: c.intent } : {}), ...(cut ? { text: cut.text, ...(cut.truncated || c.truncated ? { truncated: true } : {}) } : {}) };
+}
+
 /* ---------- what the apps call ---------- */
 
 /**
@@ -219,7 +230,8 @@ export const send = userMutation({
       const pick = model ? await makePick(ctx, model.provider, model.model) : null;
       chat = await ctx.db.insert('agentChats', { title: body.replace(/\s+/g, ' ').slice(0, 60), createdAt: now, updatedAt: now, ...(pick ? { model: pick } : {}) });
     }
-    await ctx.db.insert('agentMessages', { chatId: chat, role: 'user', text: body, status: 'done', steps: [], cards: [], ...(context ? { context } : {}), ...(requestId ? { requestId } : {}), createdAt: now });
+    const kept = context && cleanContext(context);
+    await ctx.db.insert('agentMessages', { chatId: chat, role: 'user', text: body, status: 'done', steps: [], cards: [], ...(kept ? { context: kept } : {}), ...(requestId ? { requestId } : {}), createdAt: now });
     const reply = await ctx.db.insert('agentMessages', { chatId: chat, role: 'assistant', text: '', status: 'working', steps: [], cards: [], today, timezone, ...(isLang(language) ? { language } : {}), createdAt: now + 1 });
     await startTurn(ctx, reply, internal.agent.run);
     return { chatId: chat as string, messageId: reply as string };
@@ -473,7 +485,7 @@ export const turn = internalQuery({
     const at = all.findIndex((m) => m._id === messageId);
     const [world, tools, slackRows, capy, captainRows, { rows: _rows, ...guidance }] = await Promise.all([loadWorld(ctx, reply.today ?? ''), agentSources(ctx), ctx.db.query('connections').withIndex('by_provider', (q) => q.eq('provider', 'slack')).collect(), capyConnected(ctx), ctx.db.query('captains').collect(), loadGuidance(ctx)]);
     const before = all.slice(Math.max(0, at - HISTORY), at), ask = before[before.length - 1];
-    const untrusted = before.some((m) => m.untrusted) || ask?.context?.kind === 'item';
+    const untrusted = before.some((m) => m.untrusted) || ask?.context?.kind === 'item' || (!!ask?.context && TEXT_CONTEXTS.includes(ask.context.kind));
     const captains = capy ? captainRows.filter((c) => c.status !== 'archived').map((c) => ({ id: c.id, name: c.name })) : null;
     return { reply, before, world, tools, slack: slackRows.some((c) => !!c.accessToken), untrusted, captains, guidance, zone: await userZone(ctx), language: isLang(reply.language) ? reply.language : await userLanguage(ctx) };
   },
@@ -739,7 +751,7 @@ export const run = internalAction({
     const specOf = (name: string): ToolSpec | undefined => (name === READ_SKILL && skills.length ? readSkillSpec : undefined) ?? specs.find((s) => s.name === name) ?? d?.tools.find((s) => s.name === name) ?? [toolSpec(name)].find((s) => s && (t.slack || s.group !== 'slack') && (!!t.captains || s.group !== 'captain'));
     const promptDocs = d && { tools: d.tools, intro: d.intro, section: d.section(!!t.captains) };
     const msgs: ChatTurn[] = [{ role: 'system', content: systemPrompt(t.reply.today || world.today, t.reply.timezone || t.zone, world.me, { docs: promptDocs, sources: specs, slack: t.slack, captains: !!t.captains, captainNames: t.captains?.map((c) => c.name), language: t.language }) + guidancePrompt(t.guidance, world.me) }];
-    for (const m of t.before.slice(0, -1)) msgs.push(m.role === 'user' ? { role: 'user', content: userTurn(world, m.text, m.context) } : { role: 'assistant', content: pastReply(m) });
+    for (const m of t.before.slice(0, -1)) msgs.push(m.role === 'user' ? { role: 'user', content: userTurn(world, m.text, m.context && { ...m.context, text: undefined }) } : { role: 'assistant', content: pastReply(m) });
     const slash = slashSkill(ask.text, skills), invoked = slash && readSkill(skills, { args: { name: slash.skill } });
     if (invoked) loaded.add(invoked.name);
     const bound = ask.context?.kind === 'item' ? ask.context.ids?.[0] : undefined, known = bound ? world.inbox.find((x) => x._id === bound) : undefined;

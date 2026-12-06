@@ -6,6 +6,21 @@ import { holdClient } from './convexClient';
 import type { DocumentDraft, SavedDocument } from './documentAutosave';
 import type { DocumentHead, DocumentMatch, DocumentRecord, DocumentSummary, FolderSummary } from './documentContent';
 
+/** A document's shared link: the token that makes its address, and when sharing started. */
+export interface ShareLink { token: string; createdAt: number; /** When the link stops working; null for never. */ expiresAt: number | null; /** View-only, or anyone with the link can edit. */ mode: ShareMode; expired: boolean }
+export type ShareMode = 'view' | 'edit';
+/** One row of the list of what you've shared. */
+export interface SharedDocument extends ShareLink { documentId: string; title: string }
+export interface ShareChange { expiresAt?: number | null; mode?: ShareMode }
+/**
+ * The public address of a shared document: the deployment's HTTP site (https://name.convex.cloud is served at
+ * https://name.convex.site) and /share/<token>. A deployment at any other address serves its HTTP routes from its own origin.
+ */
+export function shareAddress(convexUrl: string, token: string): string {
+  const url = URL.parse(convexUrl);
+  const origin = url ? (url.hostname.endsWith('.convex.cloud') ? `${url.protocol}//${url.hostname.replace(/\.convex\.cloud$/, '.convex.site')}` : url.origin) : convexUrl.replace(/\/+$/, '');
+  return `${origin}/share/${token}`;
+}
 export interface DocumentSnapshot { documents: DocumentSummary[]; folders: FolderSummary[]; ready: boolean; error: string | null }
 export interface DocumentsSource {
   scope: string;
@@ -31,6 +46,16 @@ export interface DocumentsSource {
   removeFolder: (id: string) => Promise<null>;
   update: (id: string, draft: DocumentDraft, revision: number) => Promise<SavedDocument>;
   remove: (id: string, revision: number) => Promise<null>;
+  /** The document's shared link, or null when it isn't shared (shares:status). */
+  shareStatus?: (id: string) => Promise<ShareLink | null>;
+  /** Shares the document: its link, made now or the one it already has (shares:create). */
+  share?: (id: string, options?: { expiresAt?: number; mode?: ShareMode }) => Promise<ShareLink>;
+  /** Changes the link's expiry or mode, keeping its address (shares:update). */
+  updateShare?: (id: string, change: ShareChange) => Promise<ShareLink>;
+  /** Everything you've shared, newest first (shares:list). */
+  listShares?: () => Promise<SharedDocument[]>;
+  /** Stops sharing: the link stops working (shares:revoke). */
+  unshare?: (id: string) => Promise<null>;
   keepAlive?: (work: Promise<unknown>) => void;
   close?: () => void;
 }
@@ -54,6 +79,11 @@ const removeFolder = makeFunctionReference<'mutation', { id: string }, null>('do
 const update = makeFunctionReference<'mutation', { title: string; content: string; id: string; revision: number }, SavedDocument>('documents:update');
 const remove = makeFunctionReference<'mutation', { id: string; revision: number }, null>('documents:remove');
 const search = makeFunctionReference<'query', { query: string }, DocumentMatch[]>('documents:search');
+const shareStatus = makeFunctionReference<'query', { id: string }, ShareLink | null>('shares:status');
+const share = makeFunctionReference<'mutation', { id: string; expiresAt?: number; mode?: ShareMode }, ShareLink>('shares:create');
+const updateShare = makeFunctionReference<'mutation', { id: string; expiresAt?: number | null; mode?: ShareMode }, ShareLink>('shares:update');
+const listShares = makeFunctionReference<'query', Record<string, never>, SharedDocument[]>('shares:list');
+const unshare = makeFunctionReference<'mutation', { id: string }, null>('shares:revoke');
 const heads = makeFunctionReference<'query', { ids: string[] }, DocumentHead[]>('documents:heads');
 let connectionId = 0;
 const KEEP_DOCUMENTS = 30, HOLD_PREFETCH = 6, PREFETCH_MS = 30_000;
@@ -142,6 +172,11 @@ export function connectDocuments(url: string): DocumentsSource {
     },
     search: (query) => client.query(search, { query }),
     heads: (ids) => client.query(heads, { ids }),
+    shareStatus: (id) => client.query(shareStatus, { id }),
+    share: (id, options) => track(client.mutation(share, { id, ...options })),
+    updateShare: (id, change) => track(client.mutation(updateShare, { id, ...change })),
+    listShares: () => client.query(listShares, {}),
+    unshare: (id) => track(client.mutation(unshare, { id })),
     create: (draft, folderId, parentId) => track(client.mutation(create, { ...draft, ...(folderId ? { folderId } : {}), ...(parentId ? { parentId } : {}) })),
     move: (id, folderId) => track(client.mutation(move, { id, folderId })),
     arrange: (kind, id, parent, order) => track(client.mutation(arrange, { kind, id, parent, order })),

@@ -21,7 +21,7 @@ import { errorText, useAgentConn } from './data';
 import { dismissUpload, getUploads, subscribeUploads, uploadToResources } from './fileUploads';
 import { DRAG, MoreMenu, NameField, useDropTarget, type MenuItem } from './FilesView';
 import { FileViewer, openInApp, saveFile } from './FileViewer';
-import { DocumentSheet } from './Documents';
+import { documentsModule } from './editorModules';
 import { noteSource } from './noteSource';
 import { I } from './icons';
 import { openExternal } from './integrationsData';
@@ -407,6 +407,7 @@ function NoteSheet({ note, source, home, comments, conn, live, onClose, onSplit,
   note: ResourceNote; source: ReturnType<typeof noteSource>; home: LinkFolder; comments: ResourceComment[]; conn: AgentConn; live: boolean; onClose: () => void; onSplit?: () => void; onDelete: () => void; onCopy: (draft: { title: string; content: string }) => void;
 }): ReactElement {
   const t2 = useT(), nameOf = useFolderName(), root = useRef<HTMLDivElement>(null);
+  const DocumentSheet = documentsModule.use()?.DocumentSheet;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const liveRef = useRef(live);
@@ -434,7 +435,7 @@ function NoteSheet({ note, source, home, comments, conn, live, onClose, onSplit,
   return (
     <div ref={root} className="lk-sheet-scrim" style={tint(home.color)} role="dialog" aria-modal="true" aria-label={note.title} tabIndex={-1}>
       <div className="lk-note-sheet">
-        <div className="lk-sheet-doc"><DocumentSheet source={source} id={note._id} crumbs={crumbs} onDelete={onDelete} onSaveCopy={onCopy} /></div>
+        <div className="lk-sheet-doc">{DocumentSheet && <DocumentSheet source={source} id={note._id} crumbs={crumbs} onDelete={onDelete} onSaveCopy={onCopy} />}</div>
         <aside className="lk-sheet-side">
           <header>
             <span className="lk-panel-kind"><i className="lk-dot" />{t2('links.kind.note')}</span>

@@ -69,8 +69,8 @@ export function warmWindows(then?: () => void): void {
   const warm = () => {
     clearTimeout(warmTimer);
     warmTimer = setTimeout(() => {
-      if (process.platform !== 'linux') dropWindow();
-      quickWindow();
+      // The dropdown and quick add are built on first use (and released when idle, see releaseWhenIdle): a warm
+      // renderer for each cost a full Chromium process of memory for windows that are mostly hidden.
       afterWarm?.();
       afterWarm = null;
     }, WARM_MS);
@@ -117,6 +117,25 @@ function keepAlive(w: BrowserWindow): void {
     else hideWindow(w);
   });
 }
+
+/**
+ * Destroys a window that has stayed hidden for `ms`, freeing its renderer process. It is built again on next use
+ * (`main`, `drop` and `quick` are rebuilt by showMain, dropWindow and quickWindow).
+ */
+function releaseWhenIdle(w: BrowserWindow, ms: number, clear: () => void): void {
+  let timer: NodeJS.Timeout | undefined;
+  w.on('show', () => clearTimeout(timer));
+  w.on('hide', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (quitting || w.isDestroyed() || w.isVisible()) return;
+      clear();
+      w.destroy();
+    }, ms);
+  });
+  w.on('closed', () => clearTimeout(timer));
+}
+const SMALL_IDLE_MS = 60_000, MAIN_IDLE_MS = 10 * 60_000;
 
 /** No tray icon shows on this Linux desktop (trayHost.ts), so the main window minimizes rather than hides. */
 let trayless = false;
@@ -220,6 +239,9 @@ export function mainWindow(): BrowserWindow {
   });
   main = w;
   keepAlive(w);
+  releaseWhenIdle(w, MAIN_IDLE_MS, () => {
+    if (main === w) main = null;
+  });
   // Asked again whenever the window comes forward: the GNOME extension can load after yoji starts at login.
   if (process.platform === 'linux') {
     checkTray();
@@ -287,6 +309,9 @@ export function dropWindow(): BrowserWindow {
   });
   drop = w;
   keepAlive(w);
+  releaseWhenIdle(w, SMALL_IDLE_MS, () => {
+    if (drop === w) drop = null;
+  });
   w.on('blur', () => w.hide());
   load(w, 'tray');
   return w;
@@ -358,6 +383,9 @@ export function quickWindow(): BrowserWindow {
   });
   quick = w;
   keepAlive(w);
+  releaseWhenIdle(w, SMALL_IDLE_MS, () => {
+    if (quick === w) quick = null;
+  });
   w.setAlwaysOnTop(true, 'floating');
   w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   w.on('blur', () => hideQuick(false));

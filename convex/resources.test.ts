@@ -43,18 +43,18 @@ describe('Resources: links and folders', () => {
   it('makes, recolours, renames and deletes folders; a deleted folder sends everything to other', async () => {
     const { t } = await deployment();
     const key = await t.mutation(api.links.saveFolder, { name: '  Trip   plans ', color: '#ef5350' });
-    await t.mutation(api.links.saveFolder, { key: 'build', color: '#4c8dff', name: 'Code' });
-    await t.mutation(api.links.saveFolder, { key: 'build', name: '' });
+    await t.mutation(api.links.saveFolder, { folder: 'build', color: '#4c8dff', name: 'Code' });
+    await t.mutation(api.links.saveFolder, { folder: 'build', name: '' });
     const rows = await t.query(api.links.folders, {});
     expect(rows.find((r) => r.key === key)).toMatchObject({ name: 'Trip plans', color: '#ef5350', custom: true });
     expect(rows.find((r) => r.key === 'build')).toMatchObject({ name: null, color: '#4c8dff', custom: false });
     await t.mutation(api.links.addFromText, { text: 'https://a.com/x', folder: key });
     const note = await t.mutation(api.resources.createNote, { folder: key, title: 'Ideas' });
-    await t.mutation(api.links.removeFolder, { key });
+    await t.mutation(api.links.removeFolder, { folder: key });
     expect((await t.query(api.links.list, {}))[0]!.category).toBe('other');
     expect((await t.query(api.resources.notes, {})).find((n) => n._id === note)!.folder).toBe('other');
-    await expect(t.mutation(api.links.removeFolder, { key: 'build' })).rejects.toThrow(/made/);
-    await expect(t.mutation(api.links.saveFolder, { key: 'build', color: '#123456' })).rejects.toThrow(/colou?r/);
+    await expect(t.mutation(api.links.removeFolder, { folder: 'build' })).rejects.toThrow(/made/);
+    await expect(t.mutation(api.links.saveFolder, { folder: 'build', color: '#123456' })).rejects.toThrow(/colou?r/);
   });
 });
 

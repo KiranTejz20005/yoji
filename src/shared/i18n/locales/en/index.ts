@@ -10,6 +10,7 @@ import docs from './docs';
 import agents from './agents';
 import channels from './channels';
 import pairing from './pairing';
+import content from './content';
 
 /** English: the source every other catalog translates, and the fallback for a key one lacks. */
-export default { ...time, ...notices, ...settings, ...chats, ...tasks, ...shell, ...inbox, ...calendar, ...docs, ...agents, ...channels, ...pairing };
+export default { ...time, ...notices, ...settings, ...chats, ...tasks, ...shell, ...inbox, ...calendar, ...docs, ...agents, ...channels, ...pairing, ...content };

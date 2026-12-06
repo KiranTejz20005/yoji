@@ -475,3 +475,31 @@ describe('yoji Agent: work line and Stop', () => {
     vi.useRealTimers();
   });
 });
+
+describe('yoji Agent: documents, files and notes', () => {
+  it('keeps the words it was shown (cut to the limit), reads them as untrusted, and holds a suggested task for Apply', async () => {
+    vi.useFakeTimers();
+    const { t, snap } = await setup();
+    replies.push('{"calls": [{"tool": "createTask", "args": {"title": "Email Sam about the launch"}}]}', '{"reply": "I proposed one task."}');
+    const sent = await t.mutation(api.agent.send, { text: 'Turn this into tasks', today: '2026-10-21', timezone: 'UTC', context: { kind: 'document', label: 'Launch plan', text: 'word '.repeat(10_000), intent: 'tasks', ids: ['d1'] } });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const msgs = await t.query(api.agent.messages, { chatId: sent.chatId });
+    const user = msgs.find((m) => m.role === 'user')!, reply = msgs.find((m) => m._id === sent.messageId)!;
+    expect(user.context).toMatchObject({ kind: 'document', label: 'Launch plan', intent: 'tasks', truncated: true });
+    expect(user.context?.text?.length).toBeLessThanOrEqual(30_000);
+    expect(reply.untrusted).toBe(true);
+    expect(reply.cards).toHaveLength(1);
+    expect(reply.cards[0]).toMatchObject({ state: 'proposed' });
+    expect((await snap()).tasks.some((x) => x.title === 'Email Sam about the launch')).toBe(false);
+  });
+
+  it('keeps no words for the older kinds of context, whatever the client sends', async () => {
+    vi.useFakeTimers();
+    const { t } = await setup();
+    replies.push('{"reply": "ok"}');
+    const sent = await t.mutation(api.agent.send, { text: 'hi', today: '2026-10-21', timezone: 'UTC', context: { kind: 'view', label: 'Today', text: 'secret', intent: 'draft' } });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const user = (await t.query(api.agent.messages, { chatId: sent.chatId })).find((m) => m.role === 'user')!;
+    expect(user.context).toEqual({ kind: 'view', label: 'Today' });
+  });
+});

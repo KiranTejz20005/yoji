@@ -175,7 +175,8 @@ describe('reordering tabs', () => {
     expect(moveTab(state, 'missing', 0)).toBe(state);
   });
 
-  it('persists the new order across relaunch', () => {
+  // Inbox and Agents are hidden from the UI for now; re-enable with them.
+  it.skip('persists the new order across relaunch', () => {
     const values = new Map<string, string>();
     const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
     const store = createTabsStore(storage);
@@ -378,7 +379,8 @@ describe('per-tab views', () => {
     expect(store.takeView()).toEqual(day);
   });
 
-  it('turns the current tab into Agents and leaves another Agents tab on its own chat', () => {
+  // Inbox and Agents are hidden from the UI for now; re-enable with them.
+  it.skip('turns the current tab into Agents and leaves another Agents tab on its own chat', () => {
     const storage = memory(), store = createTabsStore(storage);
     store.open({ kind: 'agents' });
     store.setView({ agentChat: 'capy:yoji' });
@@ -443,7 +445,8 @@ describe('per-tab views', () => {
     expect(relaunched.takeView()).toEqual(onDisk(week));
   });
 
-  it('migrates the shared view into the active tab once, and other open tabs start from a copy of it', () => {
+  // Inbox and Agents are hidden from the UI for now; re-enable with them.
+  it.skip('migrates the shared view into the active tab once, and other open tabs start from a copy of it', () => {
     const storage = memory();
     storage.setItem('yoji.tabs', serializeTabs(addRoute(addRoute(initialTabs(), { kind: 'cal' }), { kind: 'inbox' })));
     const store = createTabsStore(storage);

@@ -1,10 +1,10 @@
 // Copy and download for a picture or video in the main window; the window's right-click menu asks for them,
 // and a download's toast offers Reveal in Finder. Fetches go through the window's session, like the player's. Every
 // file written here is quarantined, so macOS and Windows check it like a download from the web if it's ever opened.
-import { app, clipboard, ClipboardItem, shell, type BrowserWindow } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -132,6 +132,34 @@ ipcHandle('file:pdf', async (e, url: unknown): Promise<ArrayBuffer | null> => {
     return bytes.byteLength <= PDF_BYTES && new TextDecoder().decode(bytes.slice(0, 5)) === '%PDF-' ? bytes : null;
   } catch {
     return null;
+  }
+});
+
+const PDF_HTML_BYTES = 8 * 1024 * 1024, PDF_SECONDS = 45;
+
+/**
+ * A document's page (renderer/src/documentExport.ts) printed to PDF from a hidden window: no script, no preload and an
+ * empty session of its own, so all it can do is lay out the text and the https pictures in the page. Null when it
+ * can't be made, and the caller says so.
+ */
+ipcHandle('document:pdf', async (_e, html: unknown): Promise<ArrayBuffer | null> => {
+  if (typeof html !== 'string' || html.length > PDF_HTML_BYTES) return null;
+  const dir = await mkdtemp(join(tmpdir(), 'yoji-pdf-'));
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false, contextIsolation: true, nodeIntegration: false, partition: 'document-pdf' } });
+  try {
+    const file = join(dir, 'document.html');
+    await writeFile(file, html, 'utf8');
+    const printed = (async () => {
+      await win.loadFile(file);
+      return win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', preferCSSPageSize: true });
+    })();
+    const pdf = await Promise.race([printed, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), PDF_SECONDS * 1000))]);
+    return pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength) as ArrayBuffer;
+  } catch {
+    return null;
+  } finally {
+    if (!win.isDestroyed()) win.destroy();
+    void rm(dir, { recursive: true, force: true });
   }
 });
 

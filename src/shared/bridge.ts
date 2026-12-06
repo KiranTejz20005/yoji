@@ -54,6 +54,10 @@ export interface YojiConfig {
   inboxNotifications: boolean;
   /** Epoch ms until which no notification shows; 0 when not paused. */
   pausedUntil: number;
+  /** A notification each morning with the day's sessions, overdue tasks and content due. */
+  digest: boolean;
+  /** When the digest comes, as local HH:MM. */
+  digestTime: string;
   theme: Theme;
   welcome?: Welcome;
   /** The Language setting as this Mac last read it (Convex prefs hold it), so menus and notifications follow it too. */
@@ -83,6 +87,8 @@ export type NavEvent =
   | { type: 'revealTask'; id: string }
   | { type: 'revealOverdue' }
   | { type: 'openInbox'; id: string }
+  /** The Content page, from a reminder or the digest. */
+  | { type: 'openContent' }
   /** An Agents chat, by its key (a link or a notification): the tab already on it, or a tab of its own. */
   | { type: 'openChat'; chat: string }
   | { type: 'settings'; section?: 'devices' }
@@ -152,6 +158,8 @@ export interface YojiBridge {
   openFile(name: string, from: ArrayBuffer | string): Promise<string | null>;
   /** Saves a chat file to ~/Downloads under its own name (numbered when taken): where it went, or why it couldn't. */
   downloadFile(name: string, from: ArrayBuffer | string): Promise<{ path: string; name: string } | { error: string }>;
+  /** A document's page as a PDF, printed by the main process; null when it can't be (the web build prints from the browser instead). */
+  documentPdf(html: string): Promise<ArrayBuffer | null>;
   /** The PDF behind an https link, fetched by the main process since the page reaches only its deployment (src/main/csp.ts); null when it isn't one. */
   readPdf(url: string): Promise<ArrayBuffer | null>;
   /** A short-lived access token for this Mac's yoji account, or null while it isn't signed in. */

@@ -38,10 +38,10 @@ import { closeTop, getUI, onLayerClose, openSettings, pushLayer, removeLayer, se
 import { orderBefore, moveToGroupOps, reorderOps, TAG_COLORS, tagNameError, tagSlug } from '../../shared/edits';
 import { flatRows, groups, listRows, subtaskStatus, withSubtaskStatus, type GroupTarget } from '../../shared/tasksModel';
 import { monthGrid, openingDate, type KeptDate } from '../../shared/calendar';
-import { agentFor, AgentAvatar, getArchivedChats, getChats, GridIcon } from './agentsUi';
+import { agentFor, AgentAvatar, getArchivedChats, getChats } from './agentsUi';
 
 export { TAG_COLORS, tagSlug };
-import { getTabsState, getTabView, inboxIcon, openNewTab, openTab, openTask, selectTab } from './Tabs';
+import { getTabsState, getTabView, openNewTab, openTab, openTask, selectTab } from './Tabs';
 import { activeRoute, routeKey } from './tabsModel';
 import { canvasChatRef } from '../../shared/canvasLink';
 import { plainChatOf, plainKey } from '../../shared/agentsPanel';
@@ -979,14 +979,6 @@ function cmdActions(): MenuItem[] {
   }
   add(tr('tasks.cmd.goTasks'), ['T'], () => goPage('tasks'), I.list, navigate);
   add(tr('tasks.cmd.goCalendar'), ['C'], () => goPage('cal'), I.cal, navigate);
-  add(
-    tr('tasks.cmd.goInbox'),
-    ['I'],
-    () => openTab({ kind: 'inbox' }),
-    inboxIcon,
-    navigate,
-  );
-  add(tr('tasks.cmd.goAgents'), ['A'], () => openAgents(), <GridIcon size={14} />, navigate);
   m.tagNames.forEach((k) =>
     add(
       tr('tasks.cmd.showTag', { tag: k }),
@@ -1173,6 +1165,7 @@ export function handleNav(e: NavEvent): void {
     return;
   }
   if (e.type === 'openInbox') return openInboxItem(e.id);
+  if (e.type === 'openContent') return openTab({ kind: 'content' });
   if (e.type === 'openChat') return openChatTab(e.chat);
   if (e.type === 'openFile') return openTab({ kind: 'document', id: fileDocumentId(e.path) });
   if (e.type === 'revealOverdue') {

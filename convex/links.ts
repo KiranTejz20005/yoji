@@ -85,8 +85,8 @@ export const remove = userMutation({
  * folder puts its own name back.
  */
 export const saveFolder = userMutation({
-  args: { key: v.optional(v.string()), name: v.optional(v.string()), color: v.optional(v.string()) },
-  handler: async (ctx, { key, name, color }): Promise<string> => {
+  args: { folder: v.optional(v.string()), name: v.optional(v.string()), color: v.optional(v.string()) },
+  handler: async (ctx, { folder: key, name, color }): Promise<string> => {
     if (color !== undefined && !isFolderColor(color)) throw new ConvexError('That isn’t one of the folder colours');
     const clean = name === undefined ? undefined : cleanLinkFolderName(name);
     if (!key) {
@@ -108,8 +108,8 @@ export const saveFolder = userMutation({
 
 /** Deletes a folder you made. Its links, files and notes are kept, moved to Everything else. Built-in folders can't be deleted. */
 export const removeFolder = userMutation({
-  args: { key: v.string() },
-  handler: async (ctx, { key }): Promise<void> => {
+  args: { folder: v.string() },
+  handler: async (ctx, { folder: key }): Promise<void> => {
     const row = await rowOf(ctx, key);
     if (!row || !row.custom) throw new ConvexError('Only folders you made can be deleted');
     for (const l of await ctx.db.query('resourceLinks').collect()) if (l.category === key) await ctx.db.patch(l._id, { category: 'other' });

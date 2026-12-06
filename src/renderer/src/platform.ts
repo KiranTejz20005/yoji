@@ -1,5 +1,6 @@
 // window.yoji in Electron; a stand-in when the renderer runs in a plain browser (pnpm dev:web).
 import { DEFAULT_SHORTCUT, DEFAULT_THEME, type ConfigState, type NavEvent, type OS, type YojiBridge } from '../../shared/bridge';
+import { DIGEST_DEFAULT_TIME } from '../../shared/digest';
 import { isTheme } from '../../shared/theme';
 import { mediaTypeOf } from '../../shared/uploads';
 import { acceleratorKeys, pcChord, pcText } from './keyHints';
@@ -17,6 +18,8 @@ function webConfig(): ConfigState {
     notifications: false,
     inboxNotifications: false,
     pausedUntil: 0,
+    digest: false,
+    digestTime: DIGEST_DEFAULT_TIME,
     theme: isTheme(saved.theme) ? saved.theme : DEFAULT_THEME,
     // First run signs in, which needs the desktop app; the browser connects only to an open local deployment.
     welcome: 'done',
@@ -82,6 +85,7 @@ const web: YojiBridge = {
     const url = typeof from === 'string' ? from : URL.createObjectURL(new Blob([from], { type: mediaTypeOf({ name }) }));
     return window.open(url, '_blank', 'noopener') ? null : t('shell.web.blocked');
   },
+  documentPdf: async () => null,
   readPdf: (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null), () => null),
   downloadFile: async (name, from) => {
     try {

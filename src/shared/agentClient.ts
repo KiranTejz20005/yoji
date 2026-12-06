@@ -409,9 +409,22 @@ export const resourceMove = (c: AgentConn, kind: 'file' | 'note', id: string, fo
 export const commentAdd = (c: AgentConn, kind: ResourceKind, itemId: string, text: string) => c.client.mutation(api.resources.addComment, { kind, itemId, text });
 export const commentEdit = (c: AgentConn, id: string, text: string) => c.client.mutation(api.resources.editComment, { id: id as Id<'resourceComments'>, text });
 export const commentRemove = (c: AgentConn, id: string) => c.client.mutation(api.resources.removeComment, { id: id as Id<'resourceComments'> });
-export const linkFolderSave = (c: AgentConn, change: { key?: string; name?: string; color?: string }) => c.client.mutation(api.links.saveFolder, change);
-export const linkFolderRemove = (c: AgentConn, key: string) => c.client.mutation(api.links.removeFolder, { key });
+export const linkFolderSave = (c: AgentConn, change: { key?: string; name?: string; color?: string }) => c.client.mutation(api.links.saveFolder, { folder: change.key, name: change.name, color: change.color });
+export const linkFolderRemove = (c: AgentConn, key: string) => c.client.mutation(api.links.removeFolder, { folder: key });
 export const linksMove = (c: AgentConn, ids: string[], category: string) => c.client.mutation(api.links.setCategory, { ids: ids as Id<'resourceLinks'>[], category });
 export const linkRename = (c: AgentConn, id: string, title: string) => c.client.mutation(api.links.rename, { id: id as Id<'resourceLinks'>, title });
 export const linksRemove = (c: AgentConn, ids: string[]) => c.client.mutation(api.links.remove, { ids: ids as Id<'resourceLinks'>[] });
+export type ContentRow = FunctionReturnType<typeof api.content.list>[number];
+/** The Content page's pieces, live (convex/content.ts). */
+export function useContent(conn: AgentConn | null): ContentRow[] | undefined {
+  const store = useMemo(() => watch(conn, api.content.list, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export const contentCreate = (c: AgentConn, title: string, stage?: ContentRow['stage'], platforms?: string[]) => c.client.mutation(api.content.create, { title, ...(stage ? { stage } : {}), ...(platforms?.length ? { platforms } : {}) });
+export type ContentChange = { title?: string; notes?: string; platforms?: string[]; dueAt?: number | null; remindBefore?: number | null };
+export const contentUpdate = (c: AgentConn, id: string, change: ContentChange) => c.client.mutation(api.content.update, { id: id as Id<'contentItems'>, ...change });
+export const contentMove = (c: AgentConn, id: string, stage: ContentRow['stage'], before: string | null) => c.client.mutation(api.content.move, { id: id as Id<'contentItems'>, stage, before: before as Id<'contentItems'> | null });
+export const contentSnooze = (c: AgentConn, id: string, until: number) => c.client.mutation(api.content.snooze, { id: id as Id<'contentItems'>, until });
+export const contentReminded = (c: AgentConn, id: string, dueAt: number) => c.client.mutation(api.content.markReminded, { id: id as Id<'contentItems'>, dueAt });
+export const contentRemove = (c: AgentConn, id: string) => c.client.mutation(api.content.remove, { id: id as Id<'contentItems'> });
 export const fileUploadUrl = (c: AgentConn) => c.client.mutation(api.files.uploadUrl, {});

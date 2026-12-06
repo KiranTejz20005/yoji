@@ -10,7 +10,8 @@ import docs from './docs';
 import agents from './agents';
 import channels from './channels';
 import pairing from './pairing';
+import content from './content';
 import type { SharedCatalog } from '..';
 
 /** Français: a first pass to review (../../REVIEW.md). */
-export default { ...time, ...notices, ...settings, ...chats, ...tasks, ...shell, ...inbox, ...calendar, ...docs, ...agents, ...channels, ...pairing } satisfies SharedCatalog;
+export default { ...time, ...notices, ...settings, ...chats, ...tasks, ...shell, ...inbox, ...calendar, ...docs, ...agents, ...channels, ...pairing, ...content } satisfies SharedCatalog;

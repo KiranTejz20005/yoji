@@ -6,6 +6,8 @@
 // app behind it does not. Opening it leaves you on the panel, not in the composer: Enter or a click starts typing. The
 // loop runs in convex/agent.ts.
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject, type SetStateAction } from 'react';
+import { takeAgentAsk, useAgentAsk } from './agentAsk';
+import { AgentDraftSave } from './AgentDraftSave';
 import { queueAgentSend, queueAgentStop, removeAgentSend, retryAgentSend, sendsIn, settleAgentSends, stopping, useAgentOutbox, useAgentUp, withStops } from '../../shared/agentOutbox';
 import { choiceOf } from '../../shared/agentModels';
 import { defaultPick } from './AgentsBeta';
@@ -93,6 +95,9 @@ const CHIP_ICONS: Record<AgentContext['kind'], ReactElement> = {
   inbox: inboxIcon,
   item: inboxIcon,
   view: readIcon,
+  document: readIcon,
+  file: readIcon,
+  note: readIcon,
 };
 
 /** When this chat's messages first showed in the panel: what arrives after that enters with motion; the history is simply there. */
@@ -813,6 +818,14 @@ export function AgentPanel(): ReactElement {
     setText('');
     tags.clear();
   };
+  /** A question handed over by a button elsewhere (agentAsk.ts): sent once there is a connection, a model and no answer in flight. */
+  const asked = useAgentAsk();
+  useEffect(() => {
+    if (!asked || !conn || chatId !== null || busy) return;
+    if (noModel) { takeAgentAsk(); toast(translate('content.ask.noModel'), false, 'info'); return; }
+    const p = takeAgentAsk();
+    if (p) send(p.text, p.context);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const stop = () => {
     const reply = messages?.findLast((x) => x.status === 'working');
     if (!conn || !chatId || !reply) return;
@@ -876,6 +889,7 @@ export function AgentPanel(): ReactElement {
                     const again = (msg.status === 'error' || replyLeaked(msg)) && i === all.length - 1 ? retryOf(all, msg._id) : null;
                     return again ? () => send(again.text, again.context) : null;
                   })()} />
+                  {msg.status === 'done' && msg.text && all[i - 1]?.context?.intent === 'draft' ? <AgentDraftSave conn={conn} text={msg.text} /> : null}
                   {!up && stopping(outbox, msg._id) ? <div className="ya-stopwait"><SendLine send={{ state: 'waiting' }} /></div> : null}
                 </Fragment>
               ) : null),

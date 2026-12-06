@@ -21,7 +21,9 @@ function applyLanguage(pref: LanguagePref = 'system'): void {
   const lang = resolveLanguage(pref, tags);
   setLanguage(lang, formatTag(lang, tags));
 }
-import { connectData, currentModel, dataClient } from './data';
+import { connectData, currentModel, dataClient, onContentChange } from './data';
+import { setContent, startContentNotify } from './contentNotify';
+import { validDigestTime } from '../shared/digest';
 import { account, authToken, cancelSignIn, checkServer, finishSignIn, forgetSession, loadSession, onSessionChange, sessionUnreadable, signIn, signOut } from './session';
 import { answerConnect, cancelConnect, connectConvex } from './convexConnect';
 import { deploymentForKey, setUpDeployment } from './deploySetup';
@@ -294,6 +296,7 @@ async function setConfig(input: Partial<YojiConfig>): Promise<ConfigState> {
     }
     shortcutError = err;
   }
+  if (patch.digestTime !== undefined && !validDigestTime(patch.digestTime)) delete patch.digestTime;
   saveSettings(patch);
   const after = settings();
   if (after.language !== before.language) {
@@ -635,6 +638,8 @@ void app.whenReady().then(() => {
     trayWarm = true;
     refreshTray();
   });
+  onContentChange(setContent);
+  startContentNotify(() => showMain({ type: 'openContent' }));
   startUpdates();
   if (watchesBuild(app.isPackaged, __YOJI_BUILD__, updatesOn(app.isPackaged, process.resourcesPath))) {
     const build = watchBuild(__YOJI_BUILD__, process.resourcesPath, (ready) => {

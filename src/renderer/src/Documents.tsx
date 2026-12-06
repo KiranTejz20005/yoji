@@ -22,6 +22,12 @@ import { aiTextDraft, getIntegrationsSource, textTaskDraft } from './integration
 import { setLocalBack } from './Tabs';
 import { FormatBubble, MentionMenu, SlashMenu, taskMentions } from './RichParts';
 import { documentError, useDocuments, type DocumentRecord, type DocumentsSource } from './documentsData';
+import { useConfig } from './config';
+import { DocumentShare } from './DocumentShare';
+import { SharedLinks } from './SharedLinks';
+import { askAboutText, type AskIntent } from './agentAsk';
+import { exportDocument } from './documentExport';
+import { IMPORT_EXTENSIONS, importDocument } from '../../shared/documentImport';
 import { DocumentIcon, I } from './icons';
 import { getUI, toast, usePaneLive, type Picker } from './store';
 import { inSubmenu, subArrow, useSubmenu } from './layers/Submenu';
@@ -41,6 +47,7 @@ export interface DocumentsProps { selectedDocumentId?: string | null; onOpenDocu
 
 
 const duplicateIcon = <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="4.5" y="4.5" width="7.5" height="7.5" rx="1.5" /><path d="M9.5 2.5V2A.5.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6a.5.5 0 0 0 .5.5h.5" /></svg>;
+const importIcon = <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M7 9V1.8M4.2 4.6 7 1.8l2.8 2.8M2 9.5v1.7c0 .6.4 1 1 1h8c.6 0 1-.4 1-1V9.5" /></svg>;
 const copyIcon = <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true"><path d="M2.5 3.5h9M2.5 7h9M2.5 10.5h5.5" /></svg>;
 export const folderIcon = <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true"><path d="M1.75 4.25a1 1 0 0 1 1-1h3.2l1.5 1.5h5.8a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1Z" /></svg>;
 const folderPlusIcon = <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d="M1.75 4.25a1 1 0 0 1 1-1h3.2l1.5 1.5h5.8a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1Z" /><path d="M8 7.25v3.5M6.25 9h3.5" /></svg>;
@@ -178,6 +185,16 @@ export function DocumentsView({ source, selectedDocumentId, onOpenDocument, onCl
       setRequestedAction({ id: next, kind: 'rename' });
       navigate(next);
     } finally { setCreating(false); }
+  });
+  const importInput = useRef<HTMLInputElement>(null);
+  const listConfig = useConfig(), [sharedList, setSharedList] = useState(false);
+  const importFile = (file: File) => void run(async () => {
+    try {
+      const imported = await importDocument(file.name, new Uint8Array(await file.arrayBuffer()));
+      const next = await source.create(imported, folder);
+      toast(t('docs.import.done', { title: imported.title }), false, 'success');
+      navigate(next);
+    } catch (e) { toast(t('docs.import.failed', { name: file.name, error: documentError(e) }), false, 'error'); }
   });
   const saveCopy = () => void run(async () => {
     const draft = editor.current?.draft();
@@ -484,6 +501,10 @@ export function DocumentsView({ source, selectedDocumentId, onOpenDocument, onCl
           </div>
           <button className="btn ghost docs-order" aria-haspopup="menu" title={t('docs.sort')} onClick={(event) => showMenu(event, [DOCUMENT_ORDERS.map(({ order: o, label }) => ({ label: t(label), icon: I.sliders, on: o === order, run: () => setOrder(o) }))])}>{I.sliders}<span>{t(DOCUMENT_ORDERS.find((o) => o.order === order)!.label)}</span></button>
           <button className="btn ghost icon" title={t('docs.newFolder')} aria-label={t('docs.newFolder')} onClick={newFolder} disabled={busy || !snapshot.ready}>{folderPlusIcon}</button>
+          <button className="btn ghost icon" title={t('docs.import')} aria-label={t('docs.import')} onClick={() => importInput.current?.click()} disabled={busy || !snapshot.ready}>{importIcon}</button>
+          {source.listShares ? <button className="btn ghost icon" title={t('docs.share.list.menu')} aria-label={t('docs.share.list.menu')} onClick={() => setSharedList(true)}>{I.link}</button> : null}
+          {sharedList && listConfig?.convexUrl && createPortal(<SharedLinks source={source} convexUrl={listConfig.convexUrl} onClose={() => setSharedList(false)} />, globalThis.document.body)}
+          <input ref={importInput} type="file" hidden accept={IMPORT_EXTENSIONS.map((e) => `.${e}`).join(',')} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) importFile(file); }} />
           <button className="btn" onClick={create} disabled={busy || !snapshot.ready}>{I.plus}{t('docs.newDocument')}</button>
         </div>
         {alert}
@@ -673,6 +694,7 @@ interface DocumentEditorProps { document: DocumentRecord; rename?: boolean; sour
 
 const DocumentEditor = forwardRef<EditorHandle, DocumentEditorProps>(function DocumentEditor({ document, rename, source, now, onOpenPage, crumbs, onMenu, onDelete, onSaveCopy, onSplit, busy, children }, ref) {
   const t = useT();
+  const config = useConfig(), [sharing, setSharing] = useState(false);
   const splitShown = useSplitShown();
   const [slash, setSlash] = useState<SlashState | null>(null), [, redraw] = useState(0), [linkOpen, setLinkOpen] = useState(false);
   const [mention, setMention] = useState<MentionState | null>(null);
@@ -860,6 +882,9 @@ const DocumentEditor = forwardRef<EditorHandle, DocumentEditorProps>(function Do
       if (!editor) return;
       void navigator.clipboard.writeText(`${title.trim() || t('docs.untitled')}\n\n${editor.getText({ blockSeparator: '\n\n' })}`).then(() => toast(t('docs.copiedText'), false, 'success'), () => toast(t('docs.copyTextFailed'), false, 'error'));
     } }, { label: t('docs.copyMarkdown'), icon: markdownIcon, run: () => copyMarkdown(wholeMarkdown(), 'document') }],
+    [(['summarize', 'tasks', 'draft'] as const).map((intent) => ({ label: t(`content.ask.${intent}`), icon: I.compose, run: () => { if (editor) askAboutText(source.share ? 'document' : 'note', title.trim() || t('docs.untitled'), `${title.trim()}\n\n${editor.getText({ blockSeparator: '\n\n' })}`, intent as AskIntent, document._id); } }))].flat(),
+    [{ label: t('docs.share.menu'), icon: I.link, run: () => { void save.flush(); setSharing(true); } },
+      ...(['pdf', 'docx', 'md', 'html'] as const).map((format) => ({ label: t(`docs.export.${format}`), icon: I.download, run: () => { if (editor) void exportDocument(format, title, JSON.stringify(editor.getJSON())); } }))],
     [{ label: t('settings.delete'), icon: trashIcon, danger: true, run: onDelete }],
   ];
   return <div className="docs-editor-shell" onKeyDown={(event) => {
@@ -902,6 +927,7 @@ const DocumentEditor = forwardRef<EditorHandle, DocumentEditorProps>(function Do
       </article>
     </div>
     {editor && !raw && <FormatBubble editor={editor} linkOpen={linkOpen} setLinkOpen={setLinkOpen} onCreateTask={createTask} />}
+    {sharing && config?.convexUrl && createPortal(<DocumentShare source={source} documentId={document._id} convexUrl={config.convexUrl} onClose={() => setSharing(false)} />, globalThis.document.body)}
     {slash && editor && !raw && <SlashMenu editor={editor} slash={slash} />}
     {mention && editor && !raw && <MentionMenu editor={editor} mention={mention} />}
   </div>;

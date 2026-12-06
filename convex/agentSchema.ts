@@ -71,9 +71,15 @@ export const agentCard = v.object({
 });
 
 export const agentContext = v.object({
-  kind: v.union(v.literal('task'), v.literal('tasks'), v.literal('project'), v.literal('inbox'), v.literal('item'), v.literal('view')),
+  kind: v.union(v.literal('task'), v.literal('tasks'), v.literal('project'), v.literal('inbox'), v.literal('item'), v.literal('view'), v.literal('document'), v.literal('file'), v.literal('note')),
   label: v.string(),
   ids: v.optional(v.array(v.string())),
+  /** A document, file or note's words, cut to CONTEXT_TEXT_MAX (src/shared/agent.ts): what the turn reads. */
+  text: v.optional(v.string()),
+  /** The words were cut short. */
+  truncated: v.optional(v.boolean()),
+  /** What the button that sent this asked for: a summary, tasks from it, or a content draft. */
+  intent: v.optional(v.union(v.literal('summarize'), v.literal('tasks'), v.literal('draft'))),
 });
 
 /** What a reply ran with from Settings › yoji Agent: the levels of standing instructions it had and the skills it loaded. */

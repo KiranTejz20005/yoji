@@ -9,14 +9,22 @@ import type { Counts, InboxItem } from '../shared/integrations';
 import type { PlainPanelChat } from '../shared/agentsPanel';
 import { watchSnapshot } from '../shared/sync';
 import type { Snapshot } from '../shared/types';
+import type { ContentCard } from '../shared/contentPlan';
 
 let client: ConvexClient | null = null;
 let unsubscribe: (() => void) | null = null;
 let unsubscribeInbox: (() => void) | null = null;
 let unsubscribeCounts: (() => void) | null = null;
 let unsubscribePlain: (() => void) | null = null;
+let unsubscribeContent: (() => void) | null = null;
 let windowCheck: ReturnType<typeof setInterval> | null = null;
 let model: Model | null = null;
+
+/** Who hears the Content board as it changes (contentNotify.ts), or null when it can't be read. Set once at launch. */
+let contentListener: ((rows: ContentCard[] | null) => void) | null = null;
+export const onContentChange = (fn: (rows: ContentCard[] | null) => void): void => {
+  contentListener = fn;
+};
 
 export const currentModel = (): Model | null => model;
 
@@ -30,6 +38,9 @@ export function connectData(url: string, fetchToken: AuthTokenFetcher | null, on
   unsubscribeCounts?.();
   unsubscribePlain?.();
   unsubscribePlain = null;
+  unsubscribeContent?.();
+  unsubscribeContent = null;
+  contentListener?.(null);
   onPlain(null);
   if (windowCheck) clearInterval(windowCheck);
   windowCheck = null;
@@ -86,6 +97,13 @@ export function connectData(url: string, fetchToken: AuthTokenFetcher | null, on
     {},
     (counts) => onCounts(counts),
     (err) => console.error('[yoji] attention query failed:', err.message),
+  );
+  // A backend from before the Content page has no such query: the reminders just stay quiet.
+  unsubscribeContent = client.onUpdate(
+    api.content.list,
+    {},
+    (rows) => contentListener?.(rows as ContentCard[]),
+    () => contentListener?.(null),
   );
   unsubscribePlain = client.onUpdate(
     api.plainChats.list,

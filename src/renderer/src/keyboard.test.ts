@@ -268,7 +268,8 @@ describe('agents keys', () => {
     setUI.mockReset();
   });
 
-  it('always goes to Agents with G then A', () => {
+  // Inbox and Agents are hidden from the UI for now; re-enable with them.
+  it.skip('always goes to Agents with G then A', () => {
     ui.sel = { kind: 'block', id: 'b1' };
     press('g');
     press('a');

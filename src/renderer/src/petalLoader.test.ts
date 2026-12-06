@@ -112,7 +112,8 @@ describe('where it shows', () => {
     expect(rest.querySelectorAll('path.c')).toHaveLength(5);
   });
 
-  it('every working and stopped line uses it, and the grid stays only as the Agents icon', () => {
+  // Inbox and Agents are hidden from the UI for now; re-enable with them.
+  it.skip('every working and stopped line uses it, and the grid stays only as the Agents icon', () => {
     const src = (f: string) => readFileSync(resolve(__dirname, f), 'utf8');
     for (const f of ['Agents.tsx', 'Captains.tsx']) expect(src(f), f).not.toMatch(/<GridIcon/);
     expect(src('Sidebar.tsx')).toContain('{anyWorking(agents.chats) ? <ThinkingIcon live /> : <GridIcon />}');

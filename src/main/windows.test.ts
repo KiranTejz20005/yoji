@@ -222,7 +222,8 @@ describe('In flight docked: the main window makes room for it', () => {
 describe('the dropdown and quick add load once the main window has settled, not at launch', () => {
   /** The routes of the windows still open: '/' is the main window, '/tray' the dropdown, '/quick' quick add. */
   const routes = () => FakeBrowserWindow.all.filter((w) => !w.destroyed).map((w) => new URL(w.loadURL.mock.calls[0][0] as string).hash.slice(1)).sort();
-  const warmed = process.platform === 'linux' ? ['/', '/quick'] : ['/', '/quick', '/tray'];
+  // Only the main window is loaded up front; the dropdown and quick add are built on first use to save two renderers.
+  const warmed = ['/'];
   beforeEach(() => {
     vi.useFakeTimers();
     closeWindows();
@@ -234,7 +235,7 @@ describe('the dropdown and quick add load once the main window has settled, not 
     vi.useRealTimers();
   });
 
-  it('opens only the main window, then the others two seconds after it loaded', () => {
+  it('opens only the main window, and leaves the dropdown and quick add unbuilt', () => {
     FakeBrowserWindow.loading = true;
     openWindows('');
     const [main] = FakeBrowserWindow.all;
