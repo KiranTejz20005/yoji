@@ -14,6 +14,7 @@ Element.prototype.scrollIntoView = () => undefined;
 const note = { _id: 'n1', folder: 'other', title: 'Untitled note', body: '', content: '{"type":"doc","content":[{"type":"paragraph"}]}', revision: 0, createdAt: 1, updatedAt: 1 };
 const link = { _id: 'l1', url: 'https://github.com/a/b', title: 'a/b', category: 'build', createdAt: 2, icon: null, description: null, checked: true };
 const file = { _id: 'f1', folder: 'other', name: 'Brief.pdf', type: 'application/pdf', size: 10, createdAt: 3, folderId: null, projectId: null, url: 'https://x/y' };
+const meta = [{ _id: 'm1', kind: 'file', itemId: 'f1', tags: ['pdf', 'week-1'], status: 'doing', percent: 40 }, { _id: 'm2', kind: 'note', itemId: 'n1', tags: ['pdf'], status: 'todo', percent: 0 }];
 const comment = { _id: 'c1', kind: 'note', itemId: 'n1', text: 'hello', createdAt: 4, editedAt: null };
 
 vi.mock('./data', async (orig) => ({ ...(await orig<typeof import('./data')>()), useAgentConn: () => ({ client: {} }) }));
@@ -29,6 +30,7 @@ vi.mock('../../shared/agentClient', async (orig) => {
     useResourceFiles: () => [file],
     useResourceNotes: () => [note],
     useResourceComments: () => [comment],
+    useResourceMeta: () => meta,
     linksRefresh: ok, noteSave: ok, noteCreate: () => Promise.resolve('n1'), commentAdd: ok, commentEdit: ok, commentRemove: ok, linksAdd: ok,
   };
 });
@@ -55,13 +57,25 @@ describe('Resources page', () => {
     await click([...host.querySelectorAll('.lk-folder-main')].find((b) => b.textContent?.includes('Everything else')));
     expect(host.querySelector('.lk-card.note')).toBeTruthy();
     expect(host.querySelector('.lk-card.file')).toBeTruthy();
+    expect(host.querySelector('.lk-card.file .lk-prog')?.textContent).toBe('40%');
+    expect([...host.querySelectorAll('.lk-card.file .lk-tag')].map((t) => t.textContent)).toEqual(['#pdf', '#week-1']);
+    expect(host.querySelector('.lk-card.note .lk-prog')).toBeNull();
+    expect([...host.querySelectorAll('.lk-tagbar .lk-tag')].map((t) => t.textContent)).toEqual(['#pdf', '#week-1']);
     await click(host.querySelector('.lk-card.note .lk-main'));
     expect(host.querySelector('.lk-panel')).toBeNull();
     expect(host.querySelector('.lk-sheet-scrim .lk-note-sheet .doc-sheet')).toBeTruthy();
     expect(host.querySelector('.lk-sheet-scrim .lk-sheet')).toBeNull();
     expect(host.querySelector('.lk-sheet-side')?.textContent).toContain('hello');
+    expect(host.querySelector('.lk-sheet-side .lk-meta')).toBeTruthy();
     await click(host.querySelector('.lk-sheet-side header [aria-label="Close"]'));
     expect(host.querySelector('.lk-sheet-scrim')).toBeNull();
+    await click(host.querySelector('.lk-card.file .lk-chat'));
+    expect(host.querySelector('.lk-panel')).toBeTruthy();
+    expect((host.querySelector('.lk-panel .lk-range') as HTMLInputElement).value).toBe('40');
+    expect([...host.querySelectorAll('.lk-panel .lk-seg button')].map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['Not started', 'false'], ['In progress', 'true'], ['Done', 'false']]);
+    await click(host.querySelector('.lk-panel .lk-tag-t'));
+    expect(host.querySelector('.lk-panel')).toBeNull();
+    expect((host.querySelector('.fl-search input') as HTMLInputElement).value).toBe('pdf');
     await click(host.querySelector('.lk-card.file .lk-chat'));
     expect(host.querySelector('.lk-panel')).toBeTruthy();
     await click(host.querySelector('.lk-card.file .lk-main'));

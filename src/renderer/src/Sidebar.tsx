@@ -6,7 +6,7 @@ import { createProject, goPage, moveProject, moveToGroup, openAccount, openCmdk,
 import { overdueItems, TasksNav } from './Overdue';
 import { getModel, useConn, useModel } from './data';
 import { DocumentIcon, I, Logo, ProjectIcon } from './icons';
-import { ContentIcon } from './ContentIcon';
+import { ContentIcon, RoadmapIcon } from './ContentIcon';
 import { openIconPicker, ProjectIconPickerHost, usePickerProject } from './ProjectIconPicker';
 import { setUI, useUI } from './store';
 import { useCaptains } from './integrationsData';
@@ -18,6 +18,7 @@ import { useAgents, useNow } from './agentsUi';
 import { keyCap, keyText } from './platform';
 import { FavoritesNav } from './FavoritesNav';
 import { useT } from '../../shared/i18n/react';
+import { openRoadmap } from './roadmapStore';
 
 /** True while Shift alone has been held a moment outside a text field, to show the ⇧1–9 project keys. */
 function useShiftHint(): boolean {
@@ -110,6 +111,9 @@ export function Sidebar(): ReactElement {
         </button>
         <button className={`ni ${ui.page === 'content' ? 'on' : ''}`} onClick={() => openTab({ kind: 'content' })}>
           <span className="ni-ic"><ContentIcon /></span><span className="ni-t">{t('content.place')}</span>
+        </button>
+        <button className={`ni ${ui.page === 'roadmap' ? 'on' : ''}`} onClick={() => { openRoadmap(null); openTab({ kind: 'roadmap' }); }}>
+          <span className="ni-ic"><RoadmapIcon /></span><span className="ni-t">{t('roadmap.place')}</span>
         </button>
       </nav>
       <div className="side-scroll">

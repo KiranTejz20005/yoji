@@ -9,7 +9,7 @@ import { modelProviderFields } from './models';
 import { localRunFields } from './localAgent';
 import { fileFolderFields, libraryFileFields } from './library';
 import { linkFolderFields, resourceLinkFields } from './links';
-import { resourceCommentFields, resourceFileFields, resourceNoteFields } from './resources';
+import { resourceCommentFields, resourceFileFields, resourceMetaFields, resourceNoteFields } from './resources';
 import { toolSourceFields } from './toolSources';
 import { contentFields } from './content';
 import { shareFields } from './shares';
@@ -71,6 +71,8 @@ export default defineSchema({
   resourceFiles: defineTable(resourceFileFields).index('by_folder', ['folder']),
   resourceNotes: defineTable(resourceNoteFields).index('by_folder', ['folder']),
   resourceComments: defineTable(resourceCommentFields).index('by_item', ['kind', 'itemId']),
+  /** Tags and a hand-set progress for a link, file or note (convex/resources.ts). */
+  resourceMeta: defineTable(resourceMetaFields).index('by_item', ['kind', 'itemId']),
   linkFolders: defineTable(linkFolderFields).index('by_key', ['key']),
   projectFiles: defineTable(libraryFileFields).index('by_folder', ['folderId']).index('by_project', ['projectId']),
   tasks: defineTable(taskFields).index('by_num', ['num']).index('by_session', ['sessionId']),

@@ -142,3 +142,37 @@ describe('Resources: files, notes and comments', () => {
     expect(await t.query(api.resources.comments, {})).toEqual([]);
   });
 });
+
+describe('Resources: tags and progress', () => {
+  async function aLink() {
+    const d = await deployment();
+    await d.t.mutation(api.links.addFromText, { text: 'https://example.org/a' });
+    const [link] = await d.t.query(api.links.list, {});
+    return { ...d, link: link._id as string };
+  }
+
+  it('keeps cleaned tags and a hand-set progress, each change leaving the other alone', async () => {
+    const { t, link } = await aLink();
+    await t.mutation(api.resources.setMeta, { kind: 'link', itemId: link, tags: ['#System Design', 'system-design', 'Cache'] });
+    await t.mutation(api.resources.setMeta, { kind: 'link', itemId: link, percent: 40 });
+    expect(await t.query(api.resources.meta, {})).toMatchObject([{ itemId: link, tags: ['system-design', 'cache'], status: 'doing', percent: 40 }]);
+    await t.mutation(api.resources.setMeta, { kind: 'link', itemId: link, status: 'done' });
+    expect(await t.query(api.resources.meta, {})).toMatchObject([{ tags: ['system-design', 'cache'], status: 'done', percent: 100 }]);
+  });
+
+  it('forgets an item that has no tags and no progress, and one that is deleted', async () => {
+    const { t, link } = await aLink();
+    await t.mutation(api.resources.setMeta, { kind: 'link', itemId: link, tags: ['a'], percent: 10 });
+    await t.mutation(api.resources.setMeta, { kind: 'link', itemId: link, tags: [], percent: 0 });
+    expect(await t.query(api.resources.meta, {})).toEqual([]);
+    await t.mutation(api.resources.setMeta, { kind: 'link', itemId: link, tags: ['b'] });
+    await t.mutation(api.links.remove, { ids: [link as never] });
+    expect(await t.query(api.resources.meta, {})).toEqual([]);
+  });
+
+  it('refuses an item that is not there', async () => {
+    const { t, link } = await aLink();
+    await t.mutation(api.links.remove, { ids: [link as never] });
+    await expect(t.mutation(api.resources.setMeta, { kind: 'link', itemId: link, tags: ['a'] })).rejects.toThrow(/isn’t there/);
+  });
+});
