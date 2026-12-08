@@ -11,6 +11,7 @@ import agents from './agents';
 import channels from './channels';
 import pairing from './pairing';
 import content from './content';
+import roadmap from './roadmap';
 
 /** English: the source every other catalog translates, and the fallback for a key one lacks. */
-export default { ...time, ...notices, ...settings, ...chats, ...tasks, ...shell, ...inbox, ...calendar, ...docs, ...agents, ...channels, ...pairing, ...content };
+export default { ...time, ...notices, ...settings, ...chats, ...tasks, ...shell, ...inbox, ...calendar, ...docs, ...agents, ...channels, ...pairing, ...content, ...roadmap };
