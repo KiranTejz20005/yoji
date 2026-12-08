@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, 
 import { flushSync } from 'react-dom';
 import { I, ProjectIcon, StatusIcon } from './icons';
 import { GridIcon } from './agentsUi';
-import { ContentIcon } from './ContentIcon';
+import { ContentIcon, RoadmapIcon } from './ContentIcon';
 import { activeRoute, dragSlot, pageKey, routeKey, tabAt, tabShortcut, type TabRoute, type TabView } from './tabsModel';
 import { tabsStore } from './tabsStore';
 import { useModel } from './data';
@@ -131,6 +131,7 @@ export function Tabs({ onNavigate, documents = [], chats = [], shortcutsEnabled 
     { route: { kind: 'documents' }, title: t('tasks.place.documents'), icon: documentIcon },
     { route: { kind: 'resources' }, title: t('links.place'), icon: I.link },
     { route: { kind: 'content' }, title: t('content.place'), icon: <ContentIcon /> },
+    { route: { kind: 'roadmap' }, title: t('roadmap.place'), icon: <RoadmapIcon /> },
     { route: { kind: 'settings' }, title: t('settings.title'), icon: I.gear },
     ...m.projects.map((p): Destination => ({ route: { kind: 'project', id: p._id }, title: p.name, icon: <ProjectIcon c={p.color} icon={p.icon} /> })),
     ...documents.map((d): Destination => ({ route: { kind: 'document', id: d._id }, title: d.title || t('shell.tabs.untitledDoc'), icon: documentIcon })),
