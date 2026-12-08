@@ -20,6 +20,26 @@ export const cleanLinkFolderName = (raw: string): string => raw.replace(/[\u0000
 export const COMMENT_MAX = 2000;
 export const NOTE_MAX = 100_000;
 export const cleanComment = (raw: string): string => raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, COMMENT_MAX);
+/** How far along you are with a link, file or note. You set it by hand: "done" is 100 %, any progress at all is "doing". */
+export type ProgressStatus = 'todo' | 'doing' | 'done';
+export const PROGRESS_STATUSES: readonly ProgressStatus[] = ['todo', 'doing', 'done'];
+export const TAG_MAX = 24;
+export const TAGS_MAX = 12;
+/** One tag: lower case, no spaces or leading #, at most TAG_MAX characters. Empty when nothing is left. */
+export const cleanTag = (raw: string): string => raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().replace(/^#+/, '').trim().replace(/\s+/g, '-').toLowerCase().slice(0, TAG_MAX);
+/** A list of tags cleaned, without repeats or blanks, at most TAGS_MAX of them. */
+export const cleanTags = (raw: readonly string[]): string[] => [...new Set(raw.map(cleanTag).filter(Boolean))].slice(0, TAGS_MAX);
+/** The status and percent after a change, kept in step: 100 % is done, done is 100 %, 0 % is not started, and anything between is doing. Setting a status alone moves the percent to match it. */
+export function applyProgress(prev: { status: ProgressStatus; percent: number }, patch: { status?: ProgressStatus; percent?: number }): { status: ProgressStatus; percent: number } {
+  if (patch.percent !== undefined) {
+    const percent = Math.min(100, Math.max(0, Math.round(Number(patch.percent)) || 0));
+    return { percent, status: percent >= 100 ? 'done' : percent > 0 ? 'doing' : 'todo' };
+  }
+  if (patch.status === 'done') return { status: 'done', percent: 100 };
+  if (patch.status === 'todo') return { status: 'todo', percent: 0 };
+  if (patch.status === 'doing') return { status: 'doing', percent: prev.percent > 0 && prev.percent < 100 ? prev.percent : 0 };
+  return prev;
+}
 export const cleanNoteTitle = (raw: string): string => raw.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled note';
 
 /** A folder as the page lists it: a built-in one (key is its category) or one you made (key starts with c_). */
