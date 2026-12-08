@@ -7,13 +7,16 @@ import { internalMutation, type MutationCtx } from './_generated/server';
 import { userAction, userMutation, userQuery } from './lib';
 import { cleanFileName, uploadRefusal } from '../src/shared/fileLibrary';
 import { documentText, documentTitle, EMPTY_DOCUMENT, parseDocument } from '../src/shared/documentContent';
-import { cleanComment, cleanNoteTitle, isCategory, NOTE_MAX } from '../src/shared/linkLibrary';
+import { applyProgress, cleanComment, cleanNoteTitle, cleanTags, isCategory, NOTE_MAX, type ProgressStatus } from '../src/shared/linkLibrary';
 import { mediaTypeOf } from '../src/shared/uploads';
 
 export const resourceFileFields = { folder: v.string(), name: v.string(), storageId: v.id('_storage'), type: v.string(), size: v.number(), createdAt: v.number() };
 /** A note is a rich document kept on this page only (never in Documents). `body` is its plain text for search; notes from before rich text have no `content`. */
 export const resourceNoteFields = { folder: v.string(), title: v.string(), body: v.string(), content: v.optional(v.string()), revision: v.optional(v.number()), createdAt: v.number(), updatedAt: v.number() };
 export const resourceCommentFields = { kind: v.union(v.literal('link'), v.literal('file'), v.literal('note')), itemId: v.string(), text: v.string(), createdAt: v.number(), editedAt: v.optional(v.number()) };
+
+/** Tags and a hand-set progress for one link, file or note. A row exists only while something is set. */
+export const resourceMetaFields = { kind: v.union(v.literal('link'), v.literal('file'), v.literal('note')), itemId: v.string(), tags: v.array(v.string()), status: v.union(v.literal('todo'), v.literal('doing'), v.literal('done')), percent: v.number() };
 
 async function folderExists(ctx: MutationCtx, key: string): Promise<boolean> {
   return isCategory(key) || !!(await ctx.db.query('linkFolders').withIndex('by_key', (q) => q.eq('key', key)).unique());
@@ -31,8 +34,9 @@ function checked(title: string, content: string): string {
 }
 const gone = (what: string) => new ConvexError(`That ${what} isn’t there any more`);
 
-/** Deletes every comment on an item. */
+/** Deletes every comment, and the tags and progress, of an item. */
 export async function dropComments(ctx: MutationCtx, kind: 'link' | 'file' | 'note', itemId: string): Promise<void> {
+  for (const m of await ctx.db.query('resourceMeta').withIndex('by_item', (q) => q.eq('kind', kind).eq('itemId', itemId)).collect()) await ctx.db.delete(m._id);
   for (const c of await ctx.db.query('resourceComments').withIndex('by_item', (q) => q.eq('kind', kind).eq('itemId', itemId)).collect()) await ctx.db.delete(c._id);
 }
 
@@ -53,6 +57,26 @@ export const notes = userQuery({
 export const comments = userQuery({
   args: {},
   handler: async (ctx) => (await ctx.db.query('resourceComments').collect()).map((c) => ({ _id: c._id, kind: c.kind, itemId: c.itemId, text: c.text, createdAt: c.createdAt, editedAt: c.editedAt ?? null })),
+});
+
+export const meta = userQuery({
+  args: {},
+  handler: async (ctx) => (await ctx.db.query('resourceMeta').collect()).map((m) => ({ _id: m._id, kind: m.kind, itemId: m.itemId, tags: m.tags, status: m.status, percent: m.percent })),
+});
+
+/** Sets an item's tags and/or progress. Anything not given stays; an item with no tags and no progress has no row. */
+export const setMeta = userMutation({
+  args: { kind: v.union(v.literal('link'), v.literal('file'), v.literal('note')), itemId: v.string(), tags: v.optional(v.array(v.string())), status: v.optional(v.union(v.literal('todo'), v.literal('doing'), v.literal('done'))), percent: v.optional(v.number()) },
+  handler: async (ctx, { kind, itemId, tags, status, percent }): Promise<void> => {
+    const exists = kind === 'link' ? await ctx.db.get(itemId as Id<'resourceLinks'>) : kind === 'file' ? await ctx.db.get(itemId as Id<'resourceFiles'>) : await ctx.db.get(itemId as Id<'resourceNotes'>);
+    if (!exists) throw gone(kind);
+    const row = await ctx.db.query('resourceMeta').withIndex('by_item', (q) => q.eq('kind', kind).eq('itemId', itemId)).unique();
+    const progress = applyProgress({ status: (row?.status ?? 'todo') as ProgressStatus, percent: row?.percent ?? 0 }, { status, percent });
+    const next = { kind, itemId, tags: tags ? cleanTags(tags) : (row?.tags ?? []), ...progress };
+    const empty = !next.tags.length && next.status === 'todo' && next.percent === 0;
+    if (row) await (empty ? ctx.db.delete(row._id) : ctx.db.replace(row._id, next));
+    else if (!empty) await ctx.db.insert('resourceMeta', next);
+  },
 });
 
 /** Keeps an upload, or answers why not and deletes the bytes (a throwing mutation would roll back its own delete). */
