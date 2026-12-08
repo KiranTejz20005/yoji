@@ -1,0 +1,153 @@
+/* The Roadmaps page (RoadmapView.tsx): a list of roadmaps, a form to start one, and a roadmap's progress, today's tasks and phases.
+   Motion is short and on transform and opacity only. */
+.rm{min-width:0}
+.rm .btn.danger{color:var(--red)}
+.rm-top,.rm-head{display:flex;align-items:flex-start;gap:12px;padding:14px 24px 6px}
+.rm-head{align-items:center}
+.rm-head .sp{flex:1}
+.rm-top>div{flex:1;min-width:0}
+.rm-top h1{margin:0;font-size:22px;font-weight:650;letter-spacing:-.01em}
+.rm-top p{margin:3px 0 0;color:var(--text-3);font-size:13px}
+.rm-scroll{flex:1;min-height:0;overflow-y:auto;padding:10px 24px 28px;display:flex;flex-direction:column;gap:14px}
+.rm-scroll>*{width:100%;max-width:880px;flex:none}
+.rm-muted{color:var(--text-3);font-size:13px;margin:0}
+.rm-ok{color:var(--green)}
+.rm-late{color:var(--orange)}
+.rm-error{margin:0;color:var(--red);font-size:12.5px;line-height:1.4}
+.rm-foot{color:var(--text-3);font-size:12px;margin:0}
+
+/* The list. */
+.rm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.rm-card{display:flex;flex-direction:column;gap:8px;text-align:left;padding:14px 16px;border-radius:14px;background:var(--panel);border:1px solid var(--b1);color:var(--text);transition:border-color var(--dur-fast) var(--ease-standard),transform var(--dur-fast) var(--ease-enter),box-shadow var(--dur-fast) var(--ease-standard)}
+.rm-card:hover{border-color:var(--b3);box-shadow:var(--sh-card)}
+.rm-card:active{transform:scale(.988)}
+.rm-card-top{display:flex;gap:10px;align-items:baseline}
+.rm-card-top b{flex:1;min-width:0;font-size:14.5px;font-weight:620;overflow-wrap:anywhere}
+.rm-card-pct{font-variant-numeric:tabular-nums;color:var(--text-2);font-size:13px;font-weight:560}
+.rm-card-sub{color:var(--text-3);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-card-foot{display:flex;justify-content:space-between;gap:8px;color:var(--text-3);font-size:12px}
+.rm-empty{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:28px 4px}
+.rm-empty b{font-size:15px}
+.rm-empty p{margin:0 0 6px;color:var(--text-3);font-size:13px;max-width:46ch;line-height:1.45}
+.rm-bar{display:block;height:6px;border-radius:3px;background:var(--sec);overflow:hidden}
+.rm-bar i{display:block;height:100%;border-radius:3px;background:var(--acc-fill);transition:width var(--dur-base) var(--ease-enter)}
+.rm-bar.sm{width:72px;height:4px;flex:none}
+
+/* The form. */
+.rm-form{display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:14px;background:var(--panel);border:1px solid var(--b1);animation:rm-in var(--dur-base) var(--ease-enter) both}
+.rm-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rm-field>span{font-size:12px;font-weight:560;color:var(--text-2)}
+.rm-field input,.rm-field textarea{width:100%;padding:8px 10px;border-radius:8px;background:var(--well);border:1px solid var(--b1);color:var(--text);font:inherit;font-size:13.5px;resize:vertical;outline:0}
+.rm-field input:focus,.rm-field textarea:focus{border-color:color-mix(in oklab,var(--acc) 60%,var(--b1))}
+.rm-field .rm-date{width:auto;align-self:flex-start;color-scheme:inherit}
+.rm-chips{display:flex;flex-wrap:wrap;gap:6px}
+.rm-chips button{height:28px;padding:0 12px;border-radius:14px;background:var(--sec);color:var(--text-2);font-size:12.5px;font-weight:500;transition:background var(--dur-fast) var(--ease-standard),color var(--dur-fast) var(--ease-standard),transform var(--dur-fast) var(--ease-enter)}
+.rm-chips button:hover:not(:disabled){background:var(--sec-h)}
+.rm-chips button:active:not(:disabled){transform:scale(.96)}
+.rm-chips button.on{background:var(--acc-fill);color:var(--on-acc)}
+.rm-chips button:disabled{opacity:.6}
+.rm-actions{display:flex;justify-content:flex-end;gap:8px}
+.rm-actions .btn:disabled{opacity:.5}
+.rm-busy{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;font-size:13px}
+.rm-busy small{flex-basis:100%;color:var(--text-3);font-size:12px;padding-left:24px}
+.rm-spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--sec-h);border-top-color:var(--acc);animation:rm-spin .8s linear infinite;display:inline-block;vertical-align:-2px;margin-right:8px;flex:none}
+.rm-busy .rm-spin{margin-right:0}
+
+/* A roadmap's progress. */
+.rm-hero{display:flex;gap:20px;align-items:center;padding:18px 20px;border-radius:16px;background:var(--panel);border:1px solid var(--b1)}
+.rm-ringwrap{position:relative;flex:none;width:76px;height:76px;display:flex;align-items:center;justify-content:center}
+.rm-ringwrap b{position:absolute;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
+.rm-ring-track{stroke:var(--sec-h)}
+.rm-ring-arc{stroke:var(--acc-fill);transition:stroke-dasharray var(--dur-slow,.4s) var(--ease-enter)}
+.rm-ring-arc.full{stroke:var(--green)}
+.rm-hero-t{min-width:0;display:flex;flex-direction:column;gap:6px}
+.rm-hero-t h1{margin:0;font-size:20px;font-weight:650;letter-spacing:-.01em;overflow-wrap:anywhere}
+.rm-hero-t p{margin:0;color:var(--text-3);font-size:13px;line-height:1.45}
+.rm-stats{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--text-2);font-variant-numeric:tabular-nums}
+/* The whole journey in one line: a segment per phase, filled as its tasks are done, a tick where today is. */
+.rm-line{position:relative;display:flex;gap:3px;height:8px}
+.rm-line>span{display:block;height:100%;border-radius:4px;background:var(--sec);overflow:hidden}
+.rm-line i{display:block;height:100%;background:var(--acc-fill);transition:width var(--dur-base) var(--ease-enter)}
+.rm-line em{position:absolute;top:-3px;width:2px;height:14px;margin-left:-1px;border-radius:1px;background:var(--text)}
+.rm-today h2,.rm-sect{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;font-size:13px;font-weight:620;color:var(--text-2);text-transform:none}
+.rm-today h2 small{color:var(--text-3);font-weight:500;font-size:12.5px}
+.rm-sect{justify-content:space-between;align-items:center;margin-top:6px}
+
+/* Phases and days. */
+.rm-phase{border-radius:14px;background:var(--panel);border:1px solid var(--b1)}
+.rm-phase-head{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;text-align:left;color:var(--text);border-radius:14px}
+.rm-phase-head:hover{background:var(--faint)}
+.rm-chev{display:inline-flex;color:var(--text-3);transform:rotate(-90deg);transition:transform var(--dur-fast) var(--ease-standard)}
+.rm-phase.open .rm-chev{transform:none}
+.rm-phase-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rm-phase-t b{font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
+.rm-phase-t small{color:var(--text-3);font-size:12px}
+.rm-phase-n{color:var(--text-3);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rm-phase-body{display:flex;flex-direction:column;gap:10px;padding:2px 14px 14px}
+.rm-phase-sum{margin:0;color:var(--text-3);font-size:12.5px;line-height:1.45}
+.rm-unplanned{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.rm-unplanned p{margin:0;font-size:13px}
+.rm-day{border-radius:11px;background:var(--well);border:1px solid transparent;padding:10px 12px}
+.rm-day.today{border-color:color-mix(in oklab,var(--acc) 60%,var(--b1))}
+.rm-day.late{border-color:color-mix(in oklab,var(--orange) 45%,transparent)}
+.rm-day>header{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:13px}
+.rm-day>header b{font-weight:620}
+.rm-day-date{color:var(--text-3);font-size:12px}
+.rm-day-focus{flex-basis:100%;padding-left:26px;color:var(--text-2);font-size:12.5px}
+.rm-day ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rm-task{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.4}
+.rm-task-t{flex:1;min-width:0;overflow-wrap:anywhere;transition:color var(--dur-base) var(--ease-standard)}
+.rm-task.done .rm-task-t{color:var(--text-3);text-decoration:line-through}
+.rm-task-m{color:var(--text-3);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* The tick. */
+.rm-check{position:relative;flex:none;display:inline-flex;margin-top:1px;cursor:pointer}
+.rm-check input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.rm-box{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--text-3);display:inline-flex;align-items:center;justify-content:center;color:transparent;transition:background var(--dur-fast) var(--ease-standard),border-color var(--dur-fast) var(--ease-standard),color var(--dur-fast) var(--ease-standard),transform var(--dur-fast) var(--ease-enter)}
+.rm-box svg{width:12px;height:12px}
+.rm-check:hover .rm-box{border-color:var(--text-2)}
+.rm-check input:checked+.rm-box{background:var(--acc-fill);border-color:var(--acc-fill);color:var(--on-acc);animation:rm-pop var(--dur-base) var(--ease-enter)}
+:where(:root:not(.pointer)) .rm-check input:focus-visible+.rm-box{box-shadow:var(--focus-ring-round)}
+
+@keyframes rm-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes rm-pop{50%{transform:scale(1.18)}}
+@keyframes rm-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.rm-form,.rm-spin,.rm-check input:checked+.rm-box{animation:none}.rm-bar i,.rm-line i,.rm-ring-arc,.rm-chev{transition:none}}
+
+/* Deadlines, the agenda across roadmaps, and the final-deadline control. */
+.rm-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rm-due{display:inline-flex;align-items:center;gap:6px;color:var(--text-3);font-size:12px;margin-left:auto}
+.rm-due input,.rm-deadline input{padding:2px 6px;border-radius:6px;background:var(--panel);border:1px solid var(--b1);color:var(--text-2);font:inherit;font-size:12px;color-scheme:inherit;outline:0}
+.rm-due input:focus,.rm-deadline input:focus{border-color:color-mix(in oklab,var(--acc) 60%,var(--b1))}
+.rm-badge{padding:1px 7px;border-radius:9px;background:color-mix(in oklab,var(--orange) 20%,transparent);color:var(--orange);font-size:11px;font-weight:600}
+.rm-day.late .rm-due{color:var(--orange)}
+.rm-day-focus{order:5}
+.rm-deadline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:4px}
+.rm-deadline label{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-2)}
+.rm-todaybox{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:16px;background:var(--panel);border:1px solid color-mix(in oklab,var(--acc) 35%,var(--b1))}
+.rm-todaybox h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:0;font-size:15px;font-weight:650}
+.rm-todaybox h2 small{color:var(--text-3);font-weight:500;font-size:12.5px;font-variant-numeric:tabular-nums}
+.rm-ag{display:flex;flex-direction:column;gap:8px}
+.rm-ag h3{margin:0;font-size:12.5px;font-weight:620;color:var(--text-2)}
+.rm-next{margin:2px 0 0;color:var(--text-3);font-size:12px}
+.rm-todaybox .rm-day{background:var(--well)}
+.rm-over{display:flex;flex-direction:column;gap:8px}
+.rm-over>summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none;font-size:12.5px;padding:8px 12px;border-radius:10px;background:color-mix(in oklab,var(--orange) 10%,transparent)}
+.rm-over>summary::-webkit-details-marker{display:none}
+.rm-over>summary .btn{margin-left:auto}
+.rm-over[open]>summary{margin-bottom:0}
+
+/* edit in place */
+.rm-edit{font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:6px;padding:2px 6px;margin:-2px -6px;min-width:0;width:100%}
+.rm-edit:hover{border-color:var(--border,rgba(128,128,128,.3))}
+.rm-edit:focus{outline:none;border-color:var(--accent,#7c8cff);background:var(--bg-2,rgba(128,128,128,.08))}
+.rm-hero-t h1 .rm-edit{font-size:inherit;font-weight:inherit;letter-spacing:inherit}
+.rm-task .rm-task-t{flex:1}
+.rm-x{border:0;background:transparent;color:inherit;opacity:0;font-size:18px;line-height:1;cursor:pointer;padding:0 6px;border-radius:6px}
+.rm-task:hover .rm-x,.rm-x:focus-visible{opacity:.6}
+.rm-x:hover{opacity:1;color:#e5484d}
+.rm-add{display:block;width:100%;font:inherit;font-size:.9em;color:inherit;background:transparent;border:1px dashed transparent;border-radius:6px;padding:4px 8px;margin-top:4px;opacity:.7}
+.rm-day:hover .rm-add,.rm-add:focus{border-color:var(--border,rgba(128,128,128,.3));opacity:1}
+.rm-add:focus{outline:none;border-style:solid}
+.rm-crumb{opacity:.7;font-size:.9em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rm-crumb b{font-weight:600;opacity:1}
