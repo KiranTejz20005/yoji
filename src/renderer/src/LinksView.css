@@ -172,3 +172,26 @@
 .lk-cm textarea{width:100%;resize:vertical;min-height:52px;border-radius:10px;background:var(--well);border:0;outline:0;color:var(--text);font:13px/1.5 inherit;font-family:inherit;padding:9px 11px}
 .lk-cm textarea:focus{box-shadow:var(--focus-ring-round)}
 .lk-cm .btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* tags and hand-set progress */
+.lk-metaline{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+.lk-tag{display:inline-flex;align-items:center;gap:2px;font:inherit;font-size:11px;line-height:1;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--fc,#888) 14%,transparent);color:inherit;border:1px solid transparent;white-space:nowrap}
+button.lk-tag{cursor:pointer}
+.lk-tag.on,.lk-tag:hover{border-color:var(--fc,currentColor)}
+.lk-prog{position:relative;display:inline-block;width:70px;height:14px;border-radius:999px;background:color-mix(in srgb,currentColor 12%,transparent);overflow:hidden}
+.lk-prog i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--fc,#7c8cff) 70%,transparent)}
+.lk-prog.done i{background:#30a46c}
+.lk-prog em{position:relative;display:block;font-style:normal;font-size:10px;line-height:14px;text-align:center}
+.lk-tagbar{display:flex;flex-wrap:wrap;gap:6px;padding:4px 24px 0}
+.lk-meta{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+.lk-meta h3{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;margin:0;opacity:.75;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.lk-seg{display:flex;gap:4px;padding:3px;border-radius:10px;background:color-mix(in srgb,currentColor 8%,transparent)}
+.lk-seg button{flex:1;font:inherit;font-size:12px;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+.lk-seg button.on{background:var(--fc,#7c8cff);color:#fff}
+.lk-range{width:100%;accent-color:var(--fc,#7c8cff)}
+.lk-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lk-tag .lk-tag-t,.lk-tag .lk-tag-x{font:inherit;color:inherit;background:transparent;border:0;padding:0;cursor:pointer}
+.lk-tag .lk-tag-x{opacity:.6;font-size:14px;padding:0 0 0 4px}
+.lk-tag .lk-tag-x:hover{opacity:1;color:#e5484d}
+.lk-tag-in{flex:1;min-width:110px;font:inherit;font-size:12px;color:inherit;background:transparent;border:1px dashed color-mix(in srgb,currentColor 25%,transparent);border-radius:999px;padding:4px 10px}
+.lk-tag-in:focus{outline:none;border-style:solid;border-color:var(--fc,#7c8cff)}

@@ -4,13 +4,13 @@
 // (convex/links.ts for links and folders, convex/resources.ts for files, notes and comments).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type CSSProperties, type DragEvent, type ReactElement, type ReactNode } from 'react';
 import {
-  commentAdd, commentEdit, commentRemove, linkFolderRemove, linkFolderSave, linkRename, linksAdd, linksMove, linksRefresh, linksRemove, noteCreate, noteRemove, noteSave, resourceFileRemove, resourceFileRename, resourceMove,
+  commentAdd, commentEdit, resourceMetaSet, useResourceMeta, type ResourceMeta, commentRemove, linkFolderRemove, linkFolderSave, linkRename, linksAdd, linksMove, linksRefresh, linksRemove, noteCreate, noteRemove, noteSave, resourceFileRemove, resourceFileRename, resourceMove,
   useLinkFolders, useLinkLibrary, useResourceComments, useResourceFiles, useResourceNotes,
   type AgentConn, type LinkRow, type ResourceComment, type ResourceFile, type ResourceNote,
 } from '../../shared/agentClient';
 import { cleanFileName, viewerKind } from '../../shared/fileLibrary';
 import {
-  buildItems, categorize, COMMENT_MAX, dragPayload, extractUrls, FOLDER_COLORS, hostOf, isCategory, itemCounts, mergeFolders, readDrag, searchItems,
+  buildItems, categorize, cleanTag, COMMENT_MAX, PROGRESS_STATUSES, dragPayload, extractUrls, FOLDER_COLORS, hostOf, isCategory, itemCounts, mergeFolders, readDrag, searchItems,
   type ItemKind, type LinkFolder, type ResourceItem,
 } from '../../shared/linkLibrary';
 import { fileLabel, fileSize } from '../../shared/uploads';
@@ -148,9 +148,22 @@ function SiteIcon({ icon, host }: { icon?: string | null; host: string }): React
   );
 }
 
+/** On a card: how far along it is and its first tags. Plain text, since the card is one button. */
+function MetaLine({ meta }: { meta?: ResourceMeta }): ReactElement | null {
+  const t2 = useT();
+  if (!meta || (meta.status === 'todo' && !meta.tags.length)) return null;
+  return (
+    <span className="lk-metaline">
+      {meta.status !== 'todo' ? <span className={`lk-prog ${meta.status}`} role="img" aria-label={`${t2('links.progress')}: ${t2(`links.status.${meta.status}`)} ${meta.percent}%`}><i style={{ width: `${meta.percent}%` }} /><em>{meta.status === 'done' ? t2('links.status.done') : `${meta.percent}%`}</em></span> : null}
+      {meta.tags.slice(0, 3).map((tag) => <span className="lk-tag" key={tag}>#{tag}</span>)}
+      {meta.tags.length > 3 ? <span className="lk-tag">+{meta.tags.length - 3}</span> : null}
+    </span>
+  );
+}
+
 /** What every card shares: a place to drag from, the tint of its folder, a comment count and a ⋮ menu. */
-function Card({ item, home, comments, onComments, onOpen, label, icon, title, sub, renaming, items, children }: {
-  item: ResourceItem; home: LinkFolder; comments: number; onComments: () => void; onOpen: () => void; label: string; icon: ReactElement; title: ReactElement; sub: ReactElement; renaming: boolean; items: MenuItem[]; children?: ReactElement | null;
+function Card({ item, home, comments, meta, onComments, onOpen, label, icon, title, sub, renaming, items, children }: {
+  item: ResourceItem; home: LinkFolder; comments: number; meta?: ResourceMeta; onComments: () => void; onOpen: () => void; label: string; icon: ReactElement; title: ReactElement; sub: ReactElement; renaming: boolean; items: MenuItem[]; children?: ReactElement | null;
 }): ReactElement {
   const t2 = useT(), [dragging, setDragging] = useState(false);
   return (
@@ -167,6 +180,7 @@ function Card({ item, home, comments, onComments, onOpen, label, icon, title, su
           {title}
           {children}
           {sub}
+          <MetaLine meta={meta} />
         </span>
       </button>
       <button className={`lk-chat ${comments ? 'has' : ''}`} onClick={onComments} aria-label={t2('links.commentsOn', { name: item.title })} title={t2('links.comments')}>
@@ -180,9 +194,9 @@ function Card({ item, home, comments, onComments, onOpen, label, icon, title, su
 const moveItems = (folders: LinkFolder[], homeKey: string, nameOf: (f: LinkFolder) => string, heading: string, run: (key: string) => void): MenuItem[] =>
   folders.filter((f) => f.key !== homeKey).map((f) => ({ key: `to-${f.key}`, label: nameOf(f), dot: f.color, group: heading, run: () => run(f.key) }));
 
-interface Common { folders: LinkFolder[]; conn: AgentConn; showFolder: boolean; comments: number; renaming: boolean; setRenaming: (id: string | null) => void; onComments: () => void; onDelete: () => void }
+interface Common { folders: LinkFolder[]; conn: AgentConn; showFolder: boolean; comments: number; meta?: ResourceMeta; renaming: boolean; setRenaming: (id: string | null) => void; onComments: () => void; onDelete: () => void }
 
-function LinkCard({ item, link, folders, conn, showFolder, comments, renaming, setRenaming, onComments, onDelete }: Common & { item: ResourceItem; link: LinkRow }): ReactElement {
+function LinkCard({ item, link, folders, conn, showFolder, comments, meta, renaming, setRenaming, onComments, onDelete }: Common & { item: ResourceItem; link: LinkRow }): ReactElement {
   const t2 = useT(), nameOf = useFolderName();
   const host = hostOf(link.url);
   const home = folders.find((f) => f.key === item.folder) ?? folders.find((f) => f.key === 'other')!;
@@ -197,7 +211,7 @@ function LinkCard({ item, link, folders, conn, showFolder, comments, renaming, s
   ];
   return (
     <Card
-      item={item} home={home} comments={comments} onComments={onComments} onOpen={() => openExternal(link.url)} renaming={renaming} items={items}
+      item={item} home={home} comments={comments} meta={meta} onComments={onComments} onOpen={() => openExternal(link.url)} renaming={renaming} items={items}
       label={`${t2('links.open')} ${link.title}`}
       icon={<SiteIcon icon={link.icon} host={host} />}
       title={renaming ? <NameField value={link.title} label={t2('links.titleField')} onCancel={() => setRenaming(null)} onSave={(v) => (setRenaming(null), void linkRename(conn, link._id, v).catch(fail))} /> : <b title={link.title}>{link.title}</b>}
@@ -208,7 +222,7 @@ function LinkCard({ item, link, folders, conn, showFolder, comments, renaming, s
   );
 }
 
-function FileCard({ item, file, folders, conn, showFolder, comments, renaming, setRenaming, onComments, onDelete, onPreview, onSplit }: Common & { item: ResourceItem; file: ResourceFile; onPreview: () => void; onSplit: () => void }): ReactElement {
+function FileCard({ item, file, folders, conn, showFolder, comments, meta, renaming, setRenaming, onComments, onDelete, onPreview, onSplit }: Common & { item: ResourceItem; file: ResourceFile; onPreview: () => void; onSplit: () => void }): ReactElement {
   const t2 = useT(), nameOf = useFolderName();
   const home = folders.find((f) => f.key === item.folder) ?? folders.find((f) => f.key === 'other')!;
   const picture = viewerKind(file) === 'image' && file.url ? file.url : null;
@@ -224,7 +238,7 @@ function FileCard({ item, file, folders, conn, showFolder, comments, renaming, s
   ];
   return (
     <Card
-      item={item} home={home} comments={comments} onComments={onComments} onOpen={onPreview} renaming={renaming} items={items}
+      item={item} home={home} comments={comments} meta={meta} onComments={onComments} onOpen={onPreview} renaming={renaming} items={items}
       label={`${t2('links.preview')} ${file.name}`}
       icon={<span className="lk-badge file" aria-hidden="true">{picture ? <img className="cover" src={picture} alt="" loading="lazy" draggable={false} /> : <FileTile name={file.name} type={file.type} />}</span>}
       title={renaming ? <NameField value={file.name} label={t2('files.fileName')} onCancel={() => setRenaming(null)} onSave={(v) => (setRenaming(null), void resourceFileRename(conn, file._id, cleanFileName(v)).catch(fail))} /> : <b title={file.name}>{file.name}</b>}
@@ -233,7 +247,7 @@ function FileCard({ item, file, folders, conn, showFolder, comments, renaming, s
   );
 }
 
-function NoteCard({ item, note, folders, conn, showFolder, comments, renaming, setRenaming, onComments, onDelete, onOpen, onSplit }: Common & { item: ResourceItem; note: ResourceNote; onOpen: () => void; onSplit: () => void }): ReactElement {
+function NoteCard({ item, note, folders, conn, showFolder, comments, meta, renaming, setRenaming, onComments, onDelete, onOpen, onSplit }: Common & { item: ResourceItem; note: ResourceNote; onOpen: () => void; onSplit: () => void }): ReactElement {
   const t2 = useT(), nameOf = useFolderName();
   const home = folders.find((f) => f.key === item.folder) ?? folders.find((f) => f.key === 'other')!;
   const items: MenuItem[] = [
@@ -247,7 +261,7 @@ function NoteCard({ item, note, folders, conn, showFolder, comments, renaming, s
   const snippet = note.body.replace(/\s+/g, ' ').trim();
   return (
     <Card
-      item={item} home={home} comments={comments} onComments={onComments} onOpen={onOpen} renaming={renaming} items={items}
+      item={item} home={home} comments={comments} meta={meta} onComments={onComments} onOpen={onOpen} renaming={renaming} items={items}
       label={`${t2('links.openNote')} ${note.title}`}
       icon={<span className="lk-badge note" aria-hidden="true"><NoteGlyph /></span>}
       title={renaming ? <NameField value={note.title} label={t2('links.noteTitle')} onCancel={() => setRenaming(null)} onSave={(v) => (setRenaming(null), void noteSave(conn, note._id, { title: v }).catch(fail))} /> : <b title={note.title}>{note.title}</b>}
@@ -255,6 +269,39 @@ function NoteCard({ item, note, folders, conn, showFolder, comments, renaming, s
     >
       {snippet ? <span className="lk-desc">{snippet}</span> : null}
     </Card>
+  );
+}
+
+/** An item's hand-set progress (status and percent) and its tags, edited where you read its comments. */
+function MetaEditor({ kind, itemId, meta, allTags, conn, onFind }: { kind: ItemKind; itemId: string; meta?: ResourceMeta; allTags: string[]; conn: AgentConn; onFind: (tag: string) => void }): ReactElement {
+  const t2 = useT(), [draft, setDraft] = useState<number | null>(null), [tag, setTag] = useState('');
+  const status = meta?.status ?? 'todo', percent = draft ?? meta?.percent ?? 0, tags = meta?.tags ?? [];
+  useEffect(() => setDraft(null), [meta?.percent]);
+  const set = (change: { tags?: string[]; status?: 'todo' | 'doing' | 'done'; percent?: number }) => void resourceMetaSet(conn, kind, itemId, change).catch(fail);
+  const commit = () => { if (draft !== null && draft !== (meta?.percent ?? 0)) set({ percent: draft }); else setDraft(null); };
+  const addTag = () => { const v = cleanTag(tag); setTag(''); if (v && !tags.includes(v)) set({ tags: [...tags, v] }); };
+  return (
+    <section className="lk-meta" aria-label={t2('links.progress')}>
+      <h3>{t2('links.progress')} <span>{percent}%</span></h3>
+      <div className="lk-seg" role="group" aria-label={t2('links.progress')}>
+        {PROGRESS_STATUSES.map((st) => <button key={st} type="button" className={status === st ? 'on' : ''} aria-pressed={status === st} onClick={() => set({ status: st })}>{t2(`links.status.${st}`)}</button>)}
+      </div>
+      <input className="lk-range" type="range" min={0} max={100} step={5} value={percent} aria-label={t2('links.percentLabel')} style={{ '--p': `${percent}%` } as CSSProperties}
+        onChange={(e) => setDraft(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+      <h3>{t2('links.tags')} <span>{tags.length}</span></h3>
+      <div className="lk-tags">
+        {tags.map((tg) => (
+          <span className="lk-tag on" key={tg}>
+            <button type="button" className="lk-tag-t" title={t2('links.tagFind', { tag: tg })} onClick={() => onFind(tg)}>#{tg}</button>
+            <button type="button" className="lk-tag-x" aria-label={t2('links.tagRemove', { tag: tg })} onClick={() => set({ tags: tags.filter((x) => x !== tg) })}>×</button>
+          </span>
+        ))}
+        <input className="lk-tag-in" list="lk-tag-list" value={tag} maxLength={30} placeholder={t2('links.tagAdd')} aria-label={t2('links.tagAdd')}
+          onChange={(e) => setTag(e.target.value.replace(/,/g, ''))}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } else if (e.key === ',') { e.preventDefault(); addTag(); } else if (e.key === 'Backspace' && !tag && tags.length) set({ tags: tags.slice(0, -1) }); }} onBlur={addTag} />
+        <datalist id="lk-tag-list">{allTags.filter((x) => !tags.includes(x)).map((x) => <option key={x} value={x} />)}</datalist>
+      </div>
+    </section>
   );
 }
 
@@ -338,8 +385,8 @@ function Comments({ kind, itemId, list, conn }: { kind: ItemKind; itemId: string
 interface Open { kind: ItemKind; id: string }
 
 /** The side panel for a link or a file: what it is, what you can do with it, and its comments. */
-function Panel({ open, item, link, file, home, comments, conn, live, onClose, onPreview, onSplit, onDelete }: {
-  open: Open; item: ResourceItem; link?: LinkRow; file?: ResourceFile; home: LinkFolder; comments: ResourceComment[]; conn: AgentConn; live: boolean; onClose: () => void; onPreview: () => void; onSplit?: () => void; onDelete: () => void;
+function Panel({ open, item, link, file, home, comments, meta, allTags, onFind, conn, live, onClose, onPreview, onSplit, onDelete }: {
+  open: Open; item: ResourceItem; link?: LinkRow; file?: ResourceFile; home: LinkFolder; comments: ResourceComment[]; meta?: ResourceMeta; allTags: string[]; onFind: (tag: string) => void; conn: AgentConn; live: boolean; onClose: () => void; onPreview: () => void; onSplit?: () => void; onDelete: () => void;
 }): ReactElement {
   const t2 = useT(), nameOf = useFolderName(), root = useRef<HTMLElement>(null);
   const liveRef = useRef(live);
@@ -389,6 +436,7 @@ function Panel({ open, item, link, file, home, comments, conn, live, onClose, on
               </div>
             </div>
           ) : null}
+          <MetaEditor key={`meta:${open.kind}:${open.id}`} kind={open.kind} itemId={open.id} meta={meta} allTags={allTags} conn={conn} onFind={onFind} />
           <Comments key={`${open.kind}:${open.id}`} kind={open.kind} itemId={open.id} list={comments} conn={conn} />
         </div>
         <footer>
@@ -403,8 +451,8 @@ function Panel({ open, item, link, file, home, comments, conn, live, onClose, on
  * A note open over the page: the Documents editor on the left, on a backdrop in its folder's colour, and the note's comments
  * on the right. Comments belong to the resource, the same as on a link or a file, never to the document.
  */
-function NoteSheet({ note, source, home, comments, conn, live, onClose, onSplit, onDelete, onCopy }: {
-  note: ResourceNote; source: ReturnType<typeof noteSource>; home: LinkFolder; comments: ResourceComment[]; conn: AgentConn; live: boolean; onClose: () => void; onSplit?: () => void; onDelete: () => void; onCopy: (draft: { title: string; content: string }) => void;
+function NoteSheet({ note, source, home, comments, meta, allTags, onFind, conn, live, onClose, onSplit, onDelete, onCopy }: {
+  note: ResourceNote; source: ReturnType<typeof noteSource>; home: LinkFolder; comments: ResourceComment[]; meta?: ResourceMeta; allTags: string[]; onFind: (tag: string) => void; conn: AgentConn; live: boolean; onClose: () => void; onSplit?: () => void; onDelete: () => void; onCopy: (draft: { title: string; content: string }) => void;
 }): ReactElement {
   const t2 = useT(), nameOf = useFolderName(), root = useRef<HTMLDivElement>(null);
   const DocumentSheet = documentsModule.use()?.DocumentSheet;
@@ -442,7 +490,7 @@ function NoteSheet({ note, source, home, comments, conn, live, onClose, onSplit,
             {onSplit ? <button className="btn ghost icon" aria-label={t2('shell.split.open')} title={t2('shell.split.open')} onClick={onSplit}>{I.split}</button> : null}
             <button className="btn ghost icon" aria-label={t2('files.close')} onClick={onClose}>{I.x}</button>
           </header>
-          <div className="lk-sheet-comments"><Comments key={`note:${note._id}`} kind="note" itemId={note._id} list={comments} conn={conn} /></div>
+          <div className="lk-sheet-comments"><MetaEditor key={`meta:note:${note._id}`} kind="note" itemId={note._id} meta={meta} allTags={allTags} conn={conn} onFind={onFind} /><Comments key={`note:${note._id}`} kind="note" itemId={note._id} list={comments} conn={conn} /></div>
         </aside>
       </div>
     </div>
@@ -451,7 +499,7 @@ function NoteSheet({ note, source, home, comments, conn, live, onClose, onSplit,
 
 export function LinksView(): ReactElement {
   const conn = useAgentConn(), links = useLinkLibrary(conn), saved = useLinkFolders(conn), t2 = useT(), nameOf = useFolderName();
-  const files = useResourceFiles(conn), notes = useResourceNotes(conn), allComments = useResourceComments(conn);
+  const files = useResourceFiles(conn), notes = useResourceNotes(conn), allComments = useResourceComments(conn), allMeta = useResourceMeta(conn);
   const uploads = useSyncExternalStore(subscribeUploads, getUploads);
   const ui = useUI(), paneLive = usePaneLive(), splitShown = useSplitShown();
   const liveRef = useRef(paneLive);
@@ -499,7 +547,15 @@ export function LinksView(): ReactElement {
   useEffect(() => {
     if (folder && saved && !current) setFolder(null);
   }, [folder, saved, current]);
-  const shown = useMemo(() => searchItems(query.trim() ? items : current ? items.filter((i) => i.folder === current.key) : [], query), [items, current, query]);
+  const metaOf = useMemo(() => new Map((allMeta ?? []).map((m) => [`${m.kind}:${m.itemId}`, m])), [allMeta]);
+  const allTags = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const m of allMeta ?? []) for (const tg of m.tags) n.set(tg, (n.get(tg) ?? 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tg]) => tg);
+  }, [allMeta]);
+  const findTag = (tag: string) => { setOpen(null); setQuery((q) => (q.trim() === tag ? '' : tag)); };
+  const findable = useMemo(() => items.map((i) => ({ ...i, text: `${i.text} ${(metaOf.get(`${i.kind}:${i.id}`)?.tags ?? []).join(' ')}` })), [items, metaOf]);
+  const shown = useMemo(() => searchItems(query.trim() ? findable : current ? findable.filter((i) => i.folder === current.key) : [], query), [findable, current, query]);
   const openItem = open ? items.find((i) => i.kind === open.kind && i.id === open.id) ?? null : null;
   useEffect(() => {
     if (open && links && files && notes && !openItem) setOpen(null);
@@ -565,7 +621,7 @@ export function LinksView(): ReactElement {
   };
   const askDelete = (a: Open) => (a.kind === 'link' ? remove(a) : setAsking(a));
   const common = (i: ResourceItem): Common => ({
-    folders, conn, showFolder: !current || !!query.trim(), comments: commentsOf.get(`${i.kind}:${i.id}`)?.length ?? 0, renaming: renaming === i.id, setRenaming,
+    folders, conn, showFolder: !current || !!query.trim(), comments: commentsOf.get(`${i.kind}:${i.id}`)?.length ?? 0, meta: metaOf.get(`${i.kind}:${i.id}`), renaming: renaming === i.id, setRenaming,
     onComments: () => setOpen({ kind: i.kind, id: i.id }), onDelete: () => askDelete({ kind: i.kind, id: i.id }),
   });
   const shownFiles = shown.flatMap((i) => (i.kind === 'file' ? [byFile.get(i.id)].filter((f): f is ResourceFile => !!f) : []));
@@ -596,6 +652,11 @@ export function LinksView(): ReactElement {
           {query ? <button className="lk-clear" aria-label={t2('links.clear')} onClick={() => setQuery('')}>{I.x}</button> : null}
         </label>
       </header>
+      {allTags.length ? (
+        <nav className="lk-tagbar" aria-label={t2('links.tags')}>
+          {allTags.map((tg) => <button key={tg} type="button" className={`lk-tag ${query.trim() === tg ? 'on' : ''}`} aria-pressed={query.trim() === tg} onClick={() => findTag(tg)}>#{tg}</button>)}
+        </nav>
+      ) : null}
 
       <section className="lk-paste" aria-label={t2('links.paste')}>
         <div className="lk-paste-box">
@@ -717,6 +778,9 @@ export function LinksView(): ReactElement {
           source={noteDocs}
           home={folders.find((f) => f.key === openItem.folder) ?? other}
           comments={commentsOf.get(`note:${open.id}`) ?? []}
+          meta={metaOf.get(`note:${open.id}`)}
+          allTags={allTags}
+          onFind={findTag}
           conn={conn}
           live={paneLive}
           onClose={() => setOpen(null)}
@@ -733,6 +797,9 @@ export function LinksView(): ReactElement {
           file={byFile.get(open.id)}
           home={folders.find((f) => f.key === openItem.folder) ?? other}
           comments={commentsOf.get(`${open.kind}:${open.id}`) ?? []}
+          meta={metaOf.get(`${open.kind}:${open.id}`)}
+          allTags={allTags}
+          onFind={findTag}
           conn={conn}
           live={paneLive}
           onClose={() => setOpen(null)}
