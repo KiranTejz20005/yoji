@@ -363,6 +363,11 @@ export const fileFolderRemove = (c: AgentConn, id: string) => c.client.mutation(
 export const fileRename = (c: AgentConn, id: string, name: string) => c.client.mutation(api.library.renameFile, { id: id as Id<'projectFiles'>, name });
 export const fileMove = (c: AgentConn, ids: string[], folderId: string | null) => c.client.mutation(api.library.moveFiles, { ids: ids as Id<'projectFiles'>[], ...(folderId ? { folderId: folderId as Id<'fileFolders'> } : {}) });
 export const fileRemove = (c: AgentConn, ids: string[]) => c.client.mutation(api.library.removeFiles, { ids: ids as Id<'projectFiles'>[] });
+export function useResourceMeta(conn: AgentConn | null): ResourceMeta[] | undefined {
+  const store = useMemo(() => watch(conn, api.resources.meta, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export const resourceMetaSet = (c: AgentConn, kind: ResourceKind, itemId: string, change: { tags?: string[]; status?: 'todo' | 'doing' | 'done'; percent?: number }) => c.client.mutation(api.resources.setMeta, { kind, itemId, ...change });
 /** Keeps a file already sent to files:uploadUrl. */
 export const fileKeep = (c: AgentConn, storageId: string, name: string, where: { folderId?: string | null; projectId?: string | null }) =>
   c.client.action(api.library.add, { storageId: storageId as Id<'_storage'>, name, ...(where.folderId ? { folderId: where.folderId as Id<'fileFolders'> } : {}), ...(where.projectId ? { projectId: where.projectId as Id<'projects'> } : {}) });
@@ -383,6 +388,7 @@ export const linksRefresh = (c: AgentConn, ids?: string[]) => c.client.mutation(
 export type ResourceFile = FunctionReturnType<typeof api.resources.files>[number];
 export type ResourceNote = FunctionReturnType<typeof api.resources.notes>[number];
 export type ResourceComment = FunctionReturnType<typeof api.resources.comments>[number];
+export type ResourceMeta = FunctionReturnType<typeof api.resources.meta>[number];
 export type ResourceKind = 'link' | 'file' | 'note';
 /** The Resources page's files, notes and comments, live (convex/resources.ts). */
 export function useResourceFiles(conn: AgentConn | null): ResourceFile[] | undefined {
