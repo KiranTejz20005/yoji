@@ -11,6 +11,7 @@ import { trackAgentTabs } from './agentTabs';
 import { useDocuments } from './documentsData';
 import { LinksView } from './LinksView';
 import { RoadmapView } from './RoadmapView';
+import { JobsView } from './JobsView';
 import { ContentView } from './ContentView';
 import { documentsModule, taskNotesModule } from './editorModules';
 import { Tabs, getTabsState, goBack, openTab, openTask, setTabView, type TabRoute } from './Tabs';
@@ -126,7 +127,7 @@ export function App(): ReactElement {
     else if (!id && route.kind === 'task') goBack();
   }, [ui.detail]);
 
-  const page = (ui: UI): ReactElement => ui.page === 'task' ? (conn.ready ? <Detail /> : <section className="view" />) : ui.page === 'inbox' ? <Inbox onOpenSettings={() => openSettings('integrations')} /> : ui.page === 'agents' ? <Agents /> : ui.page === 'resources' ? <section className="view"><LinksView /></section> : ui.page === 'content' ? <ContentView /> : ui.page === 'roadmap' ? <RoadmapView /> :ui.page === 'chat' ? (ui.chat ? <Conversation key={ui.chat} id={ui.chat} /> : <section className="view" />) : ui.page === 'documents' ? (Documents ? <Documents selectedDocumentId={ui.document} onOpenDocument={openDocument} onDocumentDeleted={() => openTab({ kind: 'documents' })} /> : <section className="view" />) : ui.page === 'settings' ? <Settings /> : ui.page === 'tasks' ? <TasksView loading={!conn.ready} /> : <CalendarView loading={!conn.ready} />;
+  const page = (ui: UI): ReactElement => ui.page === 'task' ? (conn.ready ? <Detail /> : <section className="view" />) : ui.page === 'inbox' ? <Inbox onOpenSettings={() => openSettings('integrations')} /> : ui.page === 'agents' ? <Agents /> : ui.page === 'resources' ? <section className="view"><LinksView /></section> : ui.page === 'content' ? <ContentView /> : ui.page === 'jobs' ? <JobsView /> : ui.page === 'roadmap' ? <RoadmapView /> :ui.page === 'chat' ? (ui.chat ? <Conversation key={ui.chat} id={ui.chat} /> : <section className="view" />) : ui.page === 'documents' ? (Documents ? <Documents selectedDocumentId={ui.document} onOpenDocument={openDocument} onDocumentDeleted={() => openTab({ kind: 'documents' })} /> : <section className="view" />) : ui.page === 'settings' ? <Settings /> : ui.page === 'tasks' ? <TasksView loading={!conn.ready} /> : <CalendarView loading={!conn.ready} />;
 
   if (inElectron && showsFirstRun(cfg)) return <FirstRun />;
   if (needsSetup(cfg, conn)) return <Setup error={conn.error} />;
