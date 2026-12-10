@@ -21,6 +21,7 @@ import { bridge, keyCap, keyText } from './platform';
 import { FavoritesNav } from './FavoritesNav';
 import { useT } from '../../shared/i18n/react';
 import { openRoadmap } from './roadmapStore';
+import { StickyIcon, toggleStickyList, useStickyListOpen } from './StickyNotes';
 
 /** True while Shift alone has been held a moment outside a text field, to show the ⇧1–9 project keys. */
 function useShiftHint(): boolean {
@@ -78,6 +79,7 @@ export function Sidebar(): ReactElement {
   const agents = useAgents(useNow());
   const captains = useCaptains(ui.page === 'agents').captains;
   const side = useRef<HTMLElement>(null);
+  const stickies = useStickyListOpen();
   const workspace = useWorkspaceName(), t = useT();
   useSideFit(side);
   return (
@@ -121,6 +123,9 @@ export function Sidebar(): ReactElement {
         </button>
         <button className={`ni ${ui.page === 'jobs' ? 'on' : ''}`} onClick={() => openTab({ kind: 'jobs' })}>
           <span className="ni-ic"><JobsIcon /></span><span className="ni-t">{t('jobs.place')}</span>
+        </button>
+        <button className={`ni ${stickies ? 'on' : ''}`} aria-expanded={stickies} onClick={toggleStickyList}>
+          <span className="ni-ic"><StickyIcon /></span><span className="ni-t">{t('sticky.place')}</span>
         </button>
       </nav>
       <div className="side-scroll">

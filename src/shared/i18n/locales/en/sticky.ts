@@ -1,0 +1,22 @@
+// Sticky notes pinned over the window (StickyNotes.tsx).
+export default {
+  'sticky.place': 'Sticky notes',
+  'sticky.new': 'New note',
+  'sticky.note': 'Sticky note',
+  'sticky.placeholder': 'Write something…',
+  'sticky.blank': 'Empty note',
+  'sticky.empty': 'No sticky notes yet. Pick a colour to pin one on the window.',
+  'sticky.color': 'Note colour',
+  'sticky.color.yellow': 'Yellow',
+  'sticky.color.orange': 'Orange',
+  'sticky.color.pink': 'Pink',
+  'sticky.color.purple': 'Purple',
+  'sticky.color.blue': 'Blue',
+  'sticky.color.green': 'Green',
+  'sticky.pin': 'Pin to window',
+  'sticky.unpin': 'Unpin',
+  'sticky.delete': 'Delete note',
+  'sticky.deleted': 'Sticky note deleted',
+  'sticky.undo': 'Undo',
+  'sticky.close': 'Close',
+};

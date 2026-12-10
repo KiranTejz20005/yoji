@@ -444,6 +444,16 @@ export const contentReminded = (c: AgentConn, id: string, dueAt: number) => c.cl
 export const contentRemove = (c: AgentConn, id: string) => c.client.mutation(api.content.remove, { id: id as Id<'contentItems'> });
 export const fileUploadUrl = (c: AgentConn) => c.client.mutation(api.files.uploadUrl, {});
 
+export type StickyNote = FunctionReturnType<typeof api.stickyNotes.list>[number];
+/** Every sticky note, oldest first. */
+export function useStickyNotes(conn: AgentConn | null): StickyNote[] | undefined {
+  const store = useMemo(() => watch(conn, api.stickyNotes.list, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export const stickyCreate = (c: AgentConn, note: FunctionArgs<typeof api.stickyNotes.create>) => c.client.mutation(api.stickyNotes.create, note);
+export const stickyUpdate = (c: AgentConn, id: string, change: Omit<FunctionArgs<typeof api.stickyNotes.update>, 'id'>) => c.client.mutation(api.stickyNotes.update, { id: id as Id<'stickyNotes'>, ...change });
+export const stickyRemove = (c: AgentConn, id: string) => c.client.mutation(api.stickyNotes.remove, { id: id as Id<'stickyNotes'> });
+
 export type Job = FunctionReturnType<typeof api.jobs.list>[number];
 /** Every saved job, newest first (convex/jobs.ts). */
 export function useJobs(conn: AgentConn | null): Job[] | undefined {
