@@ -1,0 +1,44 @@
+/* The Jobs page (JobsView.tsx): a box to paste a hiring post into, filters, and one card per job. */
+.jb{min-width:0}
+.jb-head{padding:14px 24px 6px}
+.jb-head h1{margin:0;font-size:22px;font-weight:650;letter-spacing:-.01em}
+.jb-head p{margin:3px 0 0;color:var(--text-3);font-size:13px}
+.jb-scroll{flex:1;min-height:0;overflow-y:auto;padding:10px 24px 28px;display:flex;flex-direction:column;gap:14px}
+.jb-scroll>*{width:100%;max-width:880px;flex:none}
+.jb-input{padding:7px 10px;border-radius:8px;background:var(--well);border:1px solid var(--b1);color:var(--text);font:inherit;font-size:13px;min-width:0;outline:0;color-scheme:inherit}
+.jb-input:focus{border-color:color-mix(in oklab,var(--acc) 60%,var(--b1))}
+textarea.jb-input{width:100%;resize:vertical}
+
+.jb-add{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;background:var(--panel);border:1px solid var(--b1)}
+.jb-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.jb-fields label{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:12px;font-weight:560;color:var(--text-2)}
+.jb-actions{display:flex;justify-content:flex-end;align-items:center;gap:12px}
+.jb-actions .btn:disabled{opacity:.5}
+.jb-warn{color:var(--orange);font-size:12.5px}
+
+.jb-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.jb-filters button{height:28px;padding:0 12px;border-radius:14px;background:var(--sec);color:var(--text-2);font-size:12.5px;font-weight:500}
+.jb-filters button:hover{background:var(--sec-h)}
+.jb-filters button.on{background:var(--acc-fill);color:var(--on-acc)}
+.jb-filters small{opacity:.7;font-variant-numeric:tabular-nums}
+.jb-search{margin-left:auto;width:200px}
+
+.jb-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.jb-row{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--b1)}
+.jb-row.due{border-color:color-mix(in oklab,var(--orange) 45%,var(--b1))}
+.jb-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.jb-main{flex:1;min-width:200px;display:flex;flex-direction:column;gap:3px}
+.jb-main b{font-size:14.5px;font-weight:620;overflow-wrap:anywhere}
+.jb-sub{display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--text-3);font-size:12.5px;overflow-wrap:anywhere}
+.jb-yesno{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--text-2)}
+.jb-yesno>span{margin-right:4px}
+.jb-yesno button{height:28px;min-width:44px;padding:0 12px;border-radius:8px;background:var(--sec);color:var(--text-2);font-size:12.5px;font-weight:560}
+.jb-yesno button:hover{background:var(--sec-h)}
+.jb-yesno button.on{background:var(--sec-h);color:var(--text)}
+.jb-yesno button.on.yes{background:color-mix(in oklab,var(--green) 22%,transparent);color:var(--green)}
+.jb-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.jb-due{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--orange);font-size:12.5px}
+.jb-details{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.jb-details pre{margin:0;width:100%;max-height:260px;overflow:auto;padding:10px 12px;border-radius:8px;background:var(--well);color:var(--text-2);font:inherit;font-size:12.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.jb-delete{color:var(--red);align-self:flex-end}
+.jb-empty{margin:0;padding:20px 4px;color:var(--text-3);font-size:13px}
