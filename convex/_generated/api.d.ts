@@ -79,6 +79,7 @@ import type * as seed from "../seed.js";
 import type * as sessions from "../sessions.js";
 import type * as shares from "../shares.js";
 import type * as slackEvents from "../slackEvents.js";
+import type * as stickyNotes from "../stickyNotes.js";
 import type * as tags from "../tags.js";
 import type * as taskProject from "../taskProject.js";
 import type * as tasks from "../tasks.js";
@@ -168,6 +169,7 @@ declare const fullApi: ApiFromModules<{
   sessions: typeof sessions;
   shares: typeof shares;
   slackEvents: typeof slackEvents;
+  stickyNotes: typeof stickyNotes;
   tags: typeof tags;
   taskProject: typeof taskProject;
   tasks: typeof tasks;

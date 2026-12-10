@@ -9,6 +9,7 @@ import { modelProviderFields } from './models';
 import { localRunFields } from './localAgent';
 import { fileFolderFields, libraryFileFields } from './library';
 import { linkFolderFields, resourceLinkFields } from './links';
+import { stickyNoteFields } from './stickyNotes';
 import { jobFields } from './jobs';
 import { resourceCommentFields, resourceFileFields, resourceMetaFields, resourceNoteFields } from './resources';
 import { toolSourceFields } from './toolSources';
@@ -69,6 +70,8 @@ export default defineSchema({
   resourceLinks: defineTable(resourceLinkFields),
   /** Saved hiring posts and whether you applied (convex/jobs.ts). */
   jobs: defineTable(jobFields),
+  /** Notes pinned over the window (convex/stickyNotes.ts). */
+  stickyNotes: defineTable(stickyNoteFields),
   /** Renames and colours for the Links tab's built-in folders, and the folders you made (convex/links.ts). */
   /** Files, notes and comments on the Resources page (convex/resources.ts). */
   resourceFiles: defineTable(resourceFileFields).index('by_folder', ['folder']),
