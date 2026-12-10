@@ -7,6 +7,13 @@ export const ContentIcon = (): ReactElement => (
   </svg>
 );
 
+/** The Jobs page's glyph for the sidebar and tabs: a briefcase. */
+export const JobsIcon = (): ReactElement => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="2" y="5" width="12" height="8.5" rx="1.8" /><path d="M5.8 5V3.8a1.2 1.2 0 0 1 1.2-1.2h2a1.2 1.2 0 0 1 1.2 1.2V5M2 8.8h12" />
+  </svg>
+);
+
 /** The Roadmaps page's glyph for the sidebar and tabs: a winding path between two points. */
 export const RoadmapIcon = (): ReactElement => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

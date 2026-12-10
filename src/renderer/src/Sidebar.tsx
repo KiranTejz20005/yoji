@@ -8,7 +8,7 @@ import type { TasksScope } from '../../shared/tasksModel';
 import { tasksScope } from './tasksScope';
 import { getModel, useConn, useModel } from './data';
 import { DocumentIcon, I, Logo, ProjectIcon } from './icons';
-import { ContentIcon, RoadmapIcon } from './ContentIcon';
+import { ContentIcon, JobsIcon, RoadmapIcon } from './ContentIcon';
 import { openIconPicker, ProjectIconPickerHost, usePickerProject } from './ProjectIconPicker';
 import { setUI, useUI } from './store';
 import { useCaptains } from './integrationsData';
@@ -118,6 +118,9 @@ export function Sidebar(): ReactElement {
         </button>
         <button className={`ni ${ui.page === 'roadmap' ? 'on' : ''}`} onClick={() => { openRoadmap(null); openTab({ kind: 'roadmap' }); }}>
           <span className="ni-ic"><RoadmapIcon /></span><span className="ni-t">{t('roadmap.place')}</span>
+        </button>
+        <button className={`ni ${ui.page === 'jobs' ? 'on' : ''}`} onClick={() => openTab({ kind: 'jobs' })}>
+          <span className="ni-ic"><JobsIcon /></span><span className="ni-t">{t('jobs.place')}</span>
         </button>
       </nav>
       <div className="side-scroll">

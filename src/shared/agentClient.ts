@@ -443,3 +443,13 @@ export const contentSnooze = (c: AgentConn, id: string, until: number) => c.clie
 export const contentReminded = (c: AgentConn, id: string, dueAt: number) => c.client.mutation(api.content.markReminded, { id: id as Id<'contentItems'>, dueAt });
 export const contentRemove = (c: AgentConn, id: string) => c.client.mutation(api.content.remove, { id: id as Id<'contentItems'> });
 export const fileUploadUrl = (c: AgentConn) => c.client.mutation(api.files.uploadUrl, {});
+
+export type Job = FunctionReturnType<typeof api.jobs.list>[number];
+/** Every saved job, newest first (convex/jobs.ts). */
+export function useJobs(conn: AgentConn | null): Job[] | undefined {
+  const store = useMemo(() => watch(conn, api.jobs.list, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export const jobAdd = (c: AgentConn, job: FunctionArgs<typeof api.jobs.add>) => c.client.mutation(api.jobs.add, job);
+export const jobUpdate = (c: AgentConn, id: string, change: Omit<FunctionArgs<typeof api.jobs.update>, 'id'>) => c.client.mutation(api.jobs.update, { id: id as Id<'jobs'>, ...change });
+export const jobRemove = (c: AgentConn, id: string) => c.client.mutation(api.jobs.remove, { id: id as Id<'jobs'> });
