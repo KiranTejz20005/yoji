@@ -12,7 +12,8 @@ import channels from './channels';
 import pairing from './pairing';
 import content from './content';
 import roadmap from './roadmap';
+import jobs from './jobs';
 import type { SharedCatalog } from '..';
 
 /** Deutsch: a first pass to review (../../REVIEW.md). */
-export default { ...time, ...notices, ...settings, ...chats, ...tasks, ...shell, ...inbox, ...calendar, ...docs, ...agents, ...channels, ...pairing, ...content, ...roadmap } satisfies SharedCatalog;
+export default { ...time, ...notices, ...settings, ...chats, ...tasks, ...shell, ...inbox, ...calendar, ...docs, ...agents, ...channels, ...pairing, ...content, ...roadmap, ...jobs } satisfies SharedCatalog;
