@@ -14,6 +14,7 @@ export interface MergedDocument {
 }
 
 const blocksOf = (content: string): string[] => (parseDocument(content).content as unknown[]).map((block) => JSON.stringify(block));
+const blank = (block: string) => { const node = JSON.parse(block) as { type: string; content?: unknown[] }; return node.type === 'paragraph' && !node.content?.length; };
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((value, i) => value === b[i]);
 
 /** Index pairs of a longest common subsequence of `a` and `b`; a shared head and tail are matched first, so typical edits stay small. */
@@ -38,6 +39,13 @@ export function common(a: string[], b: string[]): [number, number][] {
   return pairs;
 }
 
+/** When a side kept every block of the stretch as it was and only added blocks before or after them, what it added on each side. */
+function around(side: string[], was: string[]): [string[], string[]] | null {
+  if (!was.length || side.length <= was.length) return null;
+  for (let k = 0; k + was.length <= side.length; k++) if (same(side.slice(k, k + was.length), was)) return [side.slice(0, k), side.slice(k + was.length)];
+  return null;
+}
+
 /** diff3 over blocks: walks the base blocks both sides still have, and settles each stretch between them; a stretch where both sides only edited blocks in place (neighbouring paragraphs) is settled block by block. */
 function mergeBlocks(base: string[], local: string[], remote: string[]): { blocks: string[]; kept: number } {
   const inLocal = new Map(common(base, local)), inRemote = new Map(common(base, remote));
@@ -45,8 +53,11 @@ function mergeBlocks(base: string[], local: string[], remote: string[]): { block
   let kept = 0, b = 0, l = 0, r = 0;
   const settle = (b1: number, l1: number, r1: number) => {
     const was = base.slice(b, b1), mine = local.slice(l, l1), theirs = remote.slice(r, r1);
+    const mineAround = around(mine, was), theirsAround = around(theirs, was);
     if (same(mine, was)) blocks.push(...theirs);
     else if (same(theirs, was) || same(mine, theirs)) blocks.push(...mine);
+    else if (theirsAround) blocks.push(...theirsAround[0], ...mine, ...theirsAround[1]);
+    else if (mineAround) blocks.push(...mineAround[0], ...theirs, ...mineAround[1]);
     else if (mine.length === was.length && theirs.length === was.length) {
       for (let k = 0; k < was.length; k++) {
         if (mine[k] === was[k] || mine[k] === theirs[k]) blocks.push(theirs[k]);
@@ -54,8 +65,10 @@ function mergeBlocks(base: string[], local: string[], remote: string[]): { block
         else { blocks.push(theirs[k], mine[k]); kept++; }
       }
     } else {
-      blocks.push(...theirs, ...mine.filter((block) => !theirs.includes(block)));
-      kept++;
+      const extra = mine.filter((block) => !theirs.includes(block));
+      if (!was.length && theirs.every(blank)) blocks.push(...extra, ...theirs);
+      else blocks.push(...theirs, ...extra);
+      if (was.length || !(mine.every(blank) || theirs.every(blank))) kept++;
     }
   };
   for (let i = 0; i < base.length; i++) {

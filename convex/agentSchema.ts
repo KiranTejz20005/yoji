@@ -8,6 +8,8 @@ import { undoEntry } from './validators';
 export const changeLine = v.object({
   key: v.string(),
   task: v.optional(v.string()),
+  doc: v.optional(v.string()),
+  inDocs: v.optional(v.boolean()),
   label: v.optional(v.string()),
   text: v.string(),
   from: v.optional(v.string()),
@@ -15,6 +17,7 @@ export const changeLine = v.object({
   when: v.optional(v.string()),
   plus: v.optional(v.boolean()),
   sub: v.optional(v.boolean()),
+  check: v.optional(v.union(v.literal('past'), v.literal('nextWeek'), v.literal('thisWeek'), v.literal('tomorrow'))),
 });
 
 export const playbookFields = {
@@ -51,6 +54,9 @@ export const agentDraft = v.object({
  * on Run, or a brief for a Captain waiting on Send), or sent (a Slack message yoji posted as the user, undone once
  * deleted from Slack; a tool call that ran; or a brief handed to a Captain).
  */
+/** The version of a document yoji Agent read: editDocument's block numbers mean blocks of this one. */
+export const readBase = v.object({ id: v.string(), revision: v.number(), title: v.string(), content: v.string() });
+
 export const agentCard = v.object({
   id: v.string(),
   kind: v.union(v.literal('edit'), v.literal('delete'), v.literal('reply'), v.literal('handoff'), v.literal('slack'), v.literal('tool')),
@@ -68,6 +74,8 @@ export const agentCard = v.object({
   after: v.optional(v.number()),
   /** When you pressed Apply on this proposal. A change the agent made straight away has none. */
   appliedAt: v.optional(v.number()),
+  /** On a Documents proposal: the version of each document the agent read, which its block numbers refer to. */
+  bases: v.optional(v.array(readBase)),
 });
 
 export const agentContext = v.object({
@@ -99,7 +107,7 @@ export const skillFields = {
   updatedAt: v.number(),
 };
 
-export const sourceLink = v.object({ kind: v.union(v.literal('task'), v.literal('project'), v.literal('item'), v.literal('url')), id: v.string(), label: v.string() });
+export const sourceLink = v.object({ kind: v.union(v.literal('task'), v.literal('project'), v.literal('item'), v.literal('url'), v.literal('doc')), id: v.string(), label: v.string() });
 
 export const agentTables = {
   agentChats: defineTable({

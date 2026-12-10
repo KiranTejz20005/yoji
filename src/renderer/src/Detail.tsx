@@ -1,5 +1,5 @@
 // The task page: title, description and subtasks on the left, properties on the right.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { dkey, dur, longDate, todayKey } from '../../shared/time';
 import { DUR, EASE, easeCss } from '../../shared/motion';
 import { dateTone } from '../../shared/rowMeta';
@@ -21,12 +21,6 @@ import './Documents.css';
 import './subtasks.css';
 import './TaskPage.css';
 import { ChatStrip } from './ChatStrip';
-
-const autosize = (el: HTMLTextAreaElement | null) => {
-  if (!el) return;
-  el.style.height = 'auto';
-  el.style.height = el.scrollHeight + 'px';
-};
 
 /** A text field that edits live but doesn't fight the user while focused. */
 function useLiveText(id: string, value: string): [string, (v: string) => void, React.RefObject<HTMLTextAreaElement | null>] {
@@ -89,9 +83,6 @@ function Crumbs({ t: task }: { t?: Task }) {
 function TaskTitle({ task, notes }: { task: Task; notes: RefObject<Editor | null> }) {
   const t = useT();
   const [title, setTitle, titleRef] = useLiveText(task._id, task.title);
-  useLayoutEffect(() => {
-    autosize(titleRef.current);
-  }, [title]);
   return (
     <textarea
       ref={titleRef}
@@ -177,6 +168,7 @@ export function TaskBody({ t: task }: { t: Task }) {
               {t('tasks.detail.claude')}
             </div>
           ) : null}
+          {task.status === 'done' && task.autoClosed ? <div className="tp-ai">{t('tasks.detail.autoClosed')}</div> : null}
           {Notes ? <Notes key={task._id} id={task._id} notes={task.notes} editorRef={notes} /> : (
             <div className="docs-prose tp-notes" aria-label={t('tasks.detail.description')}>
               <p className="is-editor-empty" data-placeholder={t('tasks.detail.descriptionHint')} />

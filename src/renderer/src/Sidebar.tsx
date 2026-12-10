@@ -4,6 +4,8 @@ import { fitSidebar, useSideFit } from './sideFit';
 import type { Task } from '../../shared/types';
 import { createProject, goPage, moveProject, moveToGroup, openAccount, openCmdk, openMenu, openProject, openQuick, projectMenu, renameProject, revealTask } from './actions';
 import { overdueItems, TasksNav } from './Overdue';
+import type { TasksScope } from '../../shared/tasksModel';
+import { tasksScope } from './tasksScope';
 import { getModel, useConn, useModel } from './data';
 import { DocumentIcon, I, Logo, ProjectIcon } from './icons';
 import { ContentIcon, RoadmapIcon } from './ContentIcon';
@@ -15,7 +17,7 @@ import { ProfileFace } from './ProfileFace';
 import { useWorkspaceName } from './accounts';
 import { openTab } from './Tabs';
 import { useAgents, useNow } from './agentsUi';
-import { keyCap, keyText } from './platform';
+import { bridge, keyCap, keyText } from './platform';
 import { FavoritesNav } from './FavoritesNav';
 import { useT } from '../../shared/i18n/react';
 import { openRoadmap } from './roadmapStore';
@@ -51,8 +53,10 @@ function useShiftHint(): boolean {
 }
 
 /** The Tasks row with its overdue count: the one row that follows every task change, so a task edit redraws only it. */
-function TasksRow({ side, on }: { side: RefObject<HTMLElement | null>; on: boolean }): ReactElement {
-  const m = useModel(), overdue = useConn().ready ? overdueItems(m) : [];
+function TasksRow({ side, on, scope }: { side: RefObject<HTMLElement | null>; on: boolean; scope: TasksScope }): ReactElement {
+  const m = useModel(), overdue = useConn().ready ? overdueItems(m, scope) : [];
+  const sent = JSON.stringify(scope);
+  useEffect(() => bridge.tasksScope(JSON.parse(sent) as TasksScope), [sent]);
   useLayoutEffect(() => {
     if (side.current) fitSidebar(side.current);
   }, [overdue.length]);
@@ -99,7 +103,7 @@ export function Sidebar(): ReactElement {
         </button>
       </div>
       <nav className="nav">
-        <TasksRow side={side} on={ui.page === 'tasks' && !ui.tag && !ui.project} />
+        <TasksRow side={side} on={ui.page === 'tasks' && !ui.tag && !ui.project} scope={tasksScope(ui)} />
         <button className={`ni ${ui.page === 'cal' ? 'on' : ''}`} onClick={() => goPage('cal')}>
           <span className="ni-ic">{I.cal}</span><span className="ni-t">{t('tasks.place.calendar')}</span>
         </button>

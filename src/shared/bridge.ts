@@ -1,6 +1,7 @@
 import type { Accounts } from './accounts';
 import type { SetupStep } from './deploySetup';
 import type { LanguagePref } from './i18n';
+import type { TasksScope } from './tasksModel';
 
 // The contract between the Electron main process and the renderer windows.
 
@@ -25,7 +26,8 @@ export type ConnectAnswer = { accept: boolean } | { team: string };
 /** Where Connect with Convex left off: a deployment (with a key when yoji still has to be set up on it), why not, or cancelled. */
 export type ConnectResult = { url: string; key?: string } | { error: string } | { cancelled: true };
 
-export type ServerCheck = { ok: true; url: string; hasOwner: boolean; claimNeedsCode: boolean } | { ok: false; error: string; noYoji?: true };
+/** A deployment as first run checks it. `outdated`: it runs an older yoji backend than this app (shared/backend.ts). */
+export type ServerCheck = { ok: true; url: string; hasOwner: boolean; claimNeedsCode: boolean; outdated: boolean } | { ok: false; error: string; noYoji?: true };
 
 /**
  * A claim code's sign-in waiting for the owner's yes in the setup terminal (shared/claim.ts), as a window sees it: the
@@ -138,6 +140,8 @@ export interface YojiBridge {
   fitFlight(room: FlightRoom | null): void;
   /** Hands an action's undo entries to the main window's undo stack. */
   shareUndo(entries: unknown[]): void;
+  /** Tells the menu bar which tasks its "N overdue" counts: the ones the main window's Tasks list shows. */
+  tasksScope(scope: TasksScope): void;
   /** Runs after a picture or video is copied or downloaded from its right-click menu. */
   onMedia(cb: (e: MediaEvent) => void): () => void;
   /** Runs when the Mac wakes from sleep, so a connection that died with it reconnects at once. */
@@ -186,6 +190,12 @@ export interface YojiBridge {
    * signed in, or why not.
    */
   setUpDeployment(input: { url: string; key: string }): Promise<string | null>;
+  /**
+   * Signs this computer in as the owner of a deployment yoji is already on, with a deploy key for it. A deployment on an
+   * older backend than this app is updated to this app's first, with the same steps setUpDeployment takes. The key is
+   * used once and never saved. Answers null once signed in, or why not.
+   */
+  signInAsOwner(input: { url: string; key: string }): Promise<string | null>;
   /** The URL of the Convex Cloud deployment a deploy key is for, from Convex's API, or why not. The key isn't kept. */
   deploymentForKey(key: string): Promise<{ url: string } | { error: string }>;
   /**

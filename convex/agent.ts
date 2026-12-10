@@ -3,7 +3,7 @@
 // runs the loop, executes writes through the same runOp the apps use, and keeps each reply's change cards with their undo.
 import { ConvexError, v, type Infer } from 'convex/values';
 import type { WithoutSystemFields } from 'convex/server';
-import { CallError, clipContext, itemRef, needsApproval, parseStep, planCalls, planDraft, planHandoff, readsUntrusted, runRead, sourceLinks, sourceSpecs, systemPrompt, TEXT_CONTEXTS, toolDraft, toolSpec, userTurn, type AgentCall, type AgentContext, type ChangeLine, type DocRef, type Plan, type SourceSpec, type ToolSpec, type WCaptain, type World } from '../src/shared/agent';
+import { CallError, clipContext, dateCheckNote, dateChecks, itemRef, needsApproval, parseStep, planCalls, planDraft, planHandoff, readsUntrusted, runRead, sourceLinks, sourceSpecs, systemPrompt, TEXT_CONTEXTS, toolDraft, toolSpec, userTurn, type AgentCall, type AgentContext, type ChangeLine, type DocRef, type Plan, type SourceSpec, type ToolSpec, type WCaptain, type World } from '../src/shared/agent';
 import { namedRefs, withoutFormatTalk } from '../src/shared/agentReply';
 import { runsWithoutAsking } from '../src/shared/toolTrust';
 import { TAG_COLORS } from '../src/shared/edits';
@@ -13,13 +13,13 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from './_generated/server';
 import { generate, type ChatTurn } from './ai';
-import { agentApplied, agentCard, agentContext, sourceLink } from './agentSchema';
+import { agentApplied, agentCard, agentContext, readBase, sourceLink } from './agentSchema';
 import { loadGuidance } from './agentGuidance';
 import { appliedInstructions, guidancePrompt, READ_SKILL, readSkill, readSkillSpec, slashSkill, type Applied } from '../src/shared/agentGuidance';
 import { ownSlack, threadLines } from './inbox';
 import { accessToken } from './integrations';
 import { slack } from './providers';
-import { convexOverlay } from './overlay';
+import { convexExtensions } from './extensions';
 import { compact } from './providers/shared';
 import { runOp, userAction, userMutation, userQuery, type UndoEntry } from './lib';
 import { profileName, userLanguage, userZone } from './prefs';
@@ -30,10 +30,12 @@ import { agentSources, openServer, type AgentSources } from './toolSources';
 import { capyAdapter, capyConn, capyConnected } from './adapters/capy';
 import { CANVAS } from '../src/shared/canvasAgent';
 import { makePick } from './models';
-import { toolCallsOnly, withoutToolCalls } from '../src/shared/toolCallText';
+import { agentStepsOnly, STEP_HINT, toolCallsOnly, withoutAgentSteps, withoutToolCalls } from '../src/shared/toolCallText';
 import { WEB_NAMES } from '../src/shared/webSearch';
 import { asRead, endStalled, stalled, startTurn, UNFINISHED } from './turns';
 import { nudgePush } from './push';
+import { isDocRead, isDocWrite, runDocCalls, type ReadBase } from './agentDocuments';
+import { fetchFile, findFiles, readFile, type FoundFile } from './agentFiles';
 
 /** A model the composer picked: a connected provider's id, or the house model's, and the model on it. */
 const chatModel = v.object({ provider: v.string(), model: v.string() });
@@ -49,7 +51,7 @@ type PlaybookDoc = WithoutSystemFields<Doc<'playbooks'>>;
  */
 const withNote = (msgs: ChatTurn[], note: string): ChatTurn[] => [{ ...msgs[0]!, content: `${msgs[0]!.content}\n\n${note}` }, ...msgs.slice(1)];
 
-/** Per turn: model steps, tool calls, and wall time. ai_generate takes 50 messages, so history is kept short too. */
+/** Per turn: model steps, tool calls, and wall time. The house model takes 50 messages, so history is kept short too. */
 const MAX_STEPS = 8, MAX_CALLS = 30, MAX_MS = 150_000, HISTORY = 16;
 /** The most of one source tool's answer the model sees. */
 const SOURCE_CHARS = 4000;
@@ -137,7 +139,12 @@ const labelled = (lines: ChangeLine[], created: Map<string, { id: string; num: n
   });
 
 /** Plans and runs calls as one applied card. */
-async function applyCalls(ctx: MutationCtx, calls: AgentCall[], skip: string[], id: string): Promise<Card> {
+async function applyCalls(ctx: MutationCtx, calls: AgentCall[], skip: string[], id: string, bases: ReadBase[] = []): Promise<Card> {
+  if (calls.length && calls.every((c) => isDocWrite(c.tool))) {
+    await runDocCalls(ctx, calls, bases, true, skip);
+    const done = await runDocCalls(ctx, calls, bases, false, skip);
+    return { id, kind: calls.some((c) => c.tool === 'deleteDocument') ? 'delete' : 'edit', state: 'applied', lines: done.lines, calls, undo: done.undo };
+  }
   const plan = planCalls(await loadWorld(ctx, ''), calls, skip);
   const { undo, playbooks, links, created } = await execute(ctx, plan);
   return { id, kind: plan.deletes ? 'delete' : 'edit', state: 'applied', lines: labelled(plan.lines, created), calls, undo, ...(playbooks.length ? { playbooks } : {}), ...(links.length ? { links } : {}) };
@@ -191,7 +198,7 @@ export const messages = userQuery({
     const read = await Promise.all(rows.map(async (m) => asRead(m, await stalled(ctx, m))));
     return Promise.all(read.map(async ({ cards, files, runId: _runId, ...m }) => ({
       ...m,
-      cards: cards.map(({ undo, playbooks, links, calls, ...c }) => ({ ...c, undoable: !!(undo?.length || playbooks?.length || links?.length) })),
+      cards: cards.map(({ undo, playbooks, links, calls, bases, ...c }) => ({ ...c, undoable: !!(undo?.length || playbooks?.length || links?.length) })),
       ...(files ? { files: await Promise.all(files.map(async ({ storageId, ...f }) => ({ ...f, url: await ctx.storage.getUrl(storageId) }))) } : {}),
     })));
   },
@@ -245,7 +252,7 @@ export const applyCard = userMutation({
     const { m, i } = await cardOf(ctx, messageId, cardId), card = m.cards[i];
     if (card.state !== 'proposed') throw new ConvexError('That proposal was already handled');
     try {
-      const done = await applyCalls(ctx, card.calls, skip, card.id);
+      const done = await applyCalls(ctx, card.calls, skip, card.id, card.bases);
       await ctx.db.patch(m._id, { cards: withCard(m, i, { ...done, ...(card.after === undefined ? {} : { after: card.after }), appliedAt: Date.now() }) });
       return { ok: true as const };
     } catch (e) {
@@ -510,15 +517,32 @@ export const progress = internalMutation({
 });
 
 export const commit = internalMutation({
-  args: { messageId: v.id('agentMessages'), calls: v.array(v.object({ tool: v.string(), args: v.any() })), cardId: v.string() },
-  handler: async (ctx, { messageId, calls, cardId }) => {
+  args: { messageId: v.id('agentMessages'), calls: v.array(v.object({ tool: v.string(), args: v.any() })), cardId: v.string(), bases: v.optional(v.array(readBase)) },
+  handler: async (ctx, { messageId, calls, cardId, bases }) => {
     const m = await ctx.db.get(messageId);
     if (!m) return { error: 'The reply is gone' };
     if (m.status !== 'working') return { error: 'The reply was stopped' };
     try {
-      const card = await applyCalls(ctx, calls, [], cardId);
+      const card = await applyCalls(ctx, calls, [], cardId, bases);
       await ctx.db.patch(messageId, { cards: [...m.cards, { ...card, after: m.steps.length }] });
       return { lines: card.lines };
+    } catch (e) {
+      if (e instanceof CallError) return { error: e.message };
+      throw e;
+    }
+  },
+});
+
+/**
+ * Checks Documents writes without making them, for a proposal card (every delete waits for Delete on its card), against
+ * the versions the agent read, which its block numbers refer to. Answers the bases the card keeps for Apply.
+ */
+export const planDocs = internalMutation({
+  args: { calls: v.array(v.object({ tool: v.string(), args: v.any() })), bases: v.optional(v.array(readBase)) },
+  handler: async (ctx, { calls, bases = [] }) => {
+    try {
+      const { lines } = await runDocCalls(ctx, calls, bases, true);
+      return { lines, bases: bases.filter((b) => lines.some((l) => l.doc === b.id)) };
     } catch (e) {
       if (e instanceof CallError) return { error: e.message };
       throw e;
@@ -537,7 +561,8 @@ export const finish = internalMutation({
     const m = await ctx.db.get(messageId);
     if (!m || m.status !== 'working') return null;
     const plain = !!(await ctx.db.get(m.chatId))?.plain, tags = plain ? WEB_NAMES : [];
-    const text = toolCallsOnly(rest.text, tags) ? '' : withoutToolCalls(rest.text, tags), empty = !text && !!rest.text.trim();
+    const text = plain ? (toolCallsOnly(rest.text, tags) ? '' : withoutToolCalls(rest.text, tags)) : agentStepsOnly(rest.text) ? '' : withoutAgentSteps(rest.text);
+    const empty = !text && !!rest.text.trim();
     await ctx.db.patch(messageId, { ...rest, ...(empty ? { text: plain ? UNFINISHED.plain : UNFINISHED.agent, status: 'error' as const } : { text }), doneAt: Date.now() });
     await ctx.db.patch(m.chatId, { updatedAt: Date.now() });
     if (plain) await nudgePush(ctx);
@@ -558,7 +583,7 @@ function pastReply(m: Doc<'agentMessages'>): string {
     : c.draft
     ? `[${c.kind === 'reply' ? 'reply' : 'question'} drafted for ${c.draft.to}, not sent${c.state === 'discarded' ? ', discarded' : ''}]\n${c.draft.text.slice(0, 400)}`
     : `[${c.state === 'proposed' ? 'proposal waiting for Apply' : c.state === 'applied' ? (c.appliedAt ? 'proposal they applied with Apply' : 'applied') : c.state}]\n${c.lines.map(lineText).join('\n')}`);
-  return [withoutFormatTalk(m.text) || '(no reply)', ...cards].join('\n');
+  return [withoutFormatTalk(agentStepsOnly(m.text) ? '' : withoutAgentSteps(m.text)) || '(no reply)', ...cards].join('\n');
 }
 
 /** The note shown above the reply for a read. */
@@ -569,9 +594,54 @@ function readStep(call: AgentCall, found: string[]): string {
   return { listProjects: 'Read projects', listLabels: 'Read labels', listPlaybooks: 'Read playbooks' }[call.tool] ?? `Ran ${call.tool}`;
 }
 
-/** One built-in docs tool on the agent connection's token, the same way the overlay's model is reached. */
+/** What one turn learned about your Documents and your Captains' files, kept between its steps. */
+interface TurnFiles {
+  /** The version of each document the agent read: editDocument's block numbers refer to it. */
+  bases: Map<string, ReadBase>;
+  /** Documents read or changed, which the reply cites so each one opens. */
+  mine: { id: string; title: string }[];
+  /** Captain files listed this turn, by ref. */
+  found: FoundFile[];
+  /** Captain files copied into yoji for this reply, cited as links that open them. */
+  links: { url: string; name: string }[];
+}
+
+const cite = (f: TurnFiles, id: string, title: string) => {
+  const had = f.mine.find((x) => x.id === id);
+  if (had) had.title = title;
+  else f.mine.push({ id, title });
+};
+
+/** A Documents read or a Captain-file read. */
+async function readMine(ctx: ActionCtx, c: AgentCall, f: TurnFiles): Promise<{ text: string; step: string }> {
+  const a = c.args ?? {};
+  if (c.tool === 'listDocuments') {
+    const r = await ctx.runQuery(internal.agentDocuments.list, { folder: a.folder, limit: a.limit });
+    return { text: r.text, step: r.count ? `Listed ${r.count} document${r.count === 1 ? '' : 's'}` : 'Listed Documents, none there' };
+  }
+  if (c.tool === 'findDocuments') {
+    const r = await ctx.runQuery(internal.agentDocuments.search, { text: a.text, limit: a.limit });
+    return { text: r.text, step: r.found.length ? `Found ${r.found.slice(0, 3).map((d) => `“${d.title}”`).join(', ')}${r.found.length > 3 ? ` and ${r.found.length - 3} more` : ''}` : 'Searched Documents, no matches' };
+  }
+  if (c.tool === 'getDocument') {
+    const r = await ctx.runQuery(internal.agentDocuments.read, { doc: a.doc });
+    f.bases.set(r.base.id, r.base);
+    cite(f, r.base.id, r.base.title);
+    return { text: r.text, step: `Read “${r.base.title}”` };
+  }
+  if (c.tool === 'findCaptainFiles') {
+    const r = await findFiles(ctx, c);
+    for (const x of r.found) if (!f.found.some((y) => y.ref === x.ref)) f.found.push(x);
+    return { text: r.text, step: r.step };
+  }
+  const r = await readFile(ctx, c, f.found);
+  if (!f.links.some((l) => l.url === r.link.url)) f.links.push(r.link);
+  return { text: r.text, step: r.step };
+}
+
+/** One built-in docs tool on the agent connection's token, the same way the extensions' model is reached. */
 async function readDocs(ctx: ActionCtx, world: World, c: AgentCall): Promise<{ text: string; docs: DocRef[]; step: string }> {
-  const d = convexOverlay.docs!, conn = await ctx.runQuery(internal.ai.canvasConnection, {});
+  const d = convexExtensions.docs!, conn = await ctx.runQuery(internal.ai.canvasConnection, {});
   if (!conn) throw new CallError(`${d.name} needs the agent connection`);
   try {
     return await d.run(await accessToken(ctx, conn), c);
@@ -585,8 +655,17 @@ async function readDocs(ctx: ActionCtx, world: World, c: AgentCall): Promise<{ t
 const clipText = (s: string) => (s.length > SOURCE_CHARS ? `${s.slice(0, SOURCE_CHARS)}…\n(Cut short.)` : s);
 
 /** Runs one read: yoji's own data from the world, a Slack thread for an Inbox item, the built-in docs, or a connected source's tool. */
-async function readOne(ctx: ActionCtx, world: World, c: AgentCall, docs: DocRef[], read: string[], { sources }: Pick<AgentSources, 'sources'>, specs: SourceSpec[]): Promise<{ text: string; step: string }> {
-  if (convexOverlay.docs?.tools.some((t) => t.name === c.tool)) {
+async function readOne(ctx: ActionCtx, world: World, c: AgentCall, docs: DocRef[], read: string[], { sources }: Pick<AgentSources, 'sources'>, specs: SourceSpec[], files: TurnFiles): Promise<{ text: string; step: string }> {
+  if (isDocRead(c.tool) || c.tool === 'findCaptainFiles' || c.tool === 'readCaptainFile') {
+    try {
+      return await readMine(ctx, c, files);
+    } catch (e) {
+      if (e instanceof CallError) throw e;
+      if (e instanceof ConvexError) throw new CallError(String(e.data));
+      throw e;
+    }
+  }
+  if (convexExtensions.docs?.tools.some((t) => t.name === c.tool)) {
     const res = await readDocs(ctx, world, c);
     for (const d of res.docs) if (!docs.some((x) => x.key === d.key)) docs.push(d);
     if (c.tool === 'readDoc') read.push(...res.docs.map((d) => d.key));
@@ -730,6 +809,52 @@ export const handoffSent = internalMutation({
   },
 });
 
+/** A Documents write the checks refused, as the model reads it; logged too, since nothing else keeps it. */
+const refused = (error?: string): string => {
+  console.warn(`yoji Agent Documents write refused: ${error}`);
+  return `Error: ${error}. Nothing was changed.`;
+};
+
+/**
+ * A step of Documents changes. Deletes always wait for Delete on a proposal card, as do changes the model marked to
+ * propose or that follow text from outside yoji; anything else applies at once with an Undo card. A file a Captain
+ * sent is copied into yoji first (saveCaptainFile), so Apply never has to reach Capy. Answers what the model reads.
+ */
+async function docStep(ctx: ActionCtx, batch: AgentCall[], { messageId, cardId, propose, files, me }: { messageId: Id<'agentMessages'>; cardId: () => string; propose: boolean; files: TurnFiles; me: string }): Promise<string> {
+  const deletes = batch.some((c) => c.tool === 'deleteDocument');
+  if (deletes && batch.some((c) => c.tool !== 'deleteDocument')) return 'Error: put deleteDocument in its own step, apart from other changes.';
+  const calls: AgentCall[] = [];
+  for (const [i, c] of batch.entries()) {
+    const { _stored: _ignored, ...args } = c.args ?? {};
+    if (c.tool !== 'saveCaptainFile') {
+      calls.push({ tool: c.tool, args });
+      continue;
+    }
+    try {
+      const { stored } = await fetchFile(ctx, args.file, files.found, args.as === 'text');
+      calls.push({ tool: c.tool, args: { ...args, _stored: stored } });
+    } catch (e) {
+      if (!(e instanceof CallError)) throw e;
+      return `Error: saveCaptainFile (call ${i + 1}): ${e.message}. Nothing was changed.`;
+    }
+  }
+  if (deletes || propose) {
+    const planned = await ctx.runMutation(internal.agent.planDocs, { calls, bases: [...files.bases.values()] });
+    if ('error' in planned) return refused(planned.error);
+    await ctx.runMutation(internal.agent.progress, { messageId, card: { id: cardId(), kind: deletes ? 'delete' : 'edit', state: 'proposed', lines: planned.lines, calls, ...(planned.bases.length ? { bases: planned.bases } : {}) } });
+    return `Shown to ${me} as a proposal of ${planned.lines.length} line(s), not applied. They press ${deletes ? 'Delete' : 'Apply'} on the card themselves, so don't ask them to confirm in words.`;
+  }
+  const done = await ctx.runMutation(internal.agent.commit, { messageId, calls, cardId: cardId(), bases: [...files.bases.values()] });
+  if ('error' in done) return refused(done.error);
+  for (const l of done.lines) {
+    if (!l.doc) continue;
+    files.bases.delete(l.doc);
+    cite(files, l.doc, l.to && l.text === 'Title' ? l.to : l.plus ? l.text : l.label ?? l.text);
+  }
+  return `Applied now, not a proposal: nothing waits for Apply (${me} sees it with Undo, and any open editor shows it in place):
+${done.lines.map(lineText).join('\n')}`;
+}
+
 export const run = internalAction({
   args: { messageId: v.id('agentMessages') },
   handler: async (ctx, { messageId }) => {
@@ -738,17 +863,18 @@ export const run = internalAction({
     const ask = t.before[t.before.length - 1];
     let world = t.world;
     const docs: DocRef[] = [], read: string[] = [], loaded = new Set<string>();
+    const files: TurnFiles = { bases: new Map(), mine: [], found: [], links: [] };
     const end = (said: string, done: 'done' | 'error', extra: { choices?: string[]; sources?: string[] } = {}) => {
       const kept = withoutFormatTalk(said), lost = !kept && !!said.trim();
       const text = lost ? UNFINISHED.agent : kept, status = lost ? 'error' : done;
-      const sources = sourceLinks(world, [...namedRefs(text, extra.choices), ...(extra.sources ?? [])], docs, read);
+      const sources = [...files.links.map((l) => ({ kind: 'url' as const, id: l.url, label: l.name })), ...sourceLinks(world, [...namedRefs(text, extra.choices), ...(extra.sources ?? [])], docs, read, files.mine)].slice(0, 12);
       const applied: Applied = { instructions: appliedInstructions(t.guidance), skills: [...loaded] };
       return ctx.runMutation(internal.agent.finish, { messageId, text, status, ...(extra.choices?.length ? { choices: extra.choices } : {}), ...(sources.length ? { sources } : {}), ...(applied.instructions.length || applied.skills.length ? { applied } : {}) });
     };
     if (!ask || ask.role !== 'user') return void (await end('There was no message to answer.', 'error'));
-    const { sources } = t.tools, specs = sourceSpecs(sources, convexOverlay.guard), d = t.tools.docs ? convexOverlay.docs : undefined;
+    const { sources } = t.tools, specs = sourceSpecs(sources, convexExtensions.guard), d = t.tools.docs ? convexExtensions.docs : undefined;
     const skills = t.guidance.skills;
-    const specOf = (name: string): ToolSpec | undefined => (name === READ_SKILL && skills.length ? readSkillSpec : undefined) ?? specs.find((s) => s.name === name) ?? d?.tools.find((s) => s.name === name) ?? [toolSpec(name)].find((s) => s && (t.slack || s.group !== 'slack') && (!!t.captains || s.group !== 'captain'));
+    const specOf = (name: string): ToolSpec | undefined => (name === READ_SKILL && skills.length ? readSkillSpec : undefined) ?? specs.find((s) => s.name === name) ?? d?.tools.find((s) => s.name === name) ?? [toolSpec(name)].find((s) => s && (t.slack || s.group !== 'slack') && (!!t.captains || (s.group !== 'captain' && s.group !== 'files')));
     const promptDocs = d && { tools: d.tools, intro: d.intro, section: d.section(!!t.captains) };
     const msgs: ChatTurn[] = [{ role: 'system', content: systemPrompt(t.reply.today || world.today, t.reply.timezone || t.zone, world.me, { docs: promptDocs, sources: specs, slack: t.slack, captains: !!t.captains, captainNames: t.captains?.map((c) => c.name), language: t.language }) + guidancePrompt(t.guidance, world.me) }];
     for (const m of t.before.slice(0, -1)) msgs.push(m.role === 'user' ? { role: 'user', content: userTurn(world, m.text, m.context && { ...m.context, text: undefined }) } : { role: 'assistant', content: pastReply(m) });
@@ -774,7 +900,11 @@ export const run = internalAction({
         if (!r) return void (await end('yoji Agent needs a model. Connect one in Settings › Chats, then ask again.', 'error'));
         const text = r.text ?? '', step = parseStep(text, (name) => !!specOf(name));
         if (!step) {
-          if (retried || !text.trim()) return void (await end(text.trim() || UNFINISHED.agent, text.trim() ? 'done' : 'error'));
+          if (retried || !text.trim()) {
+            console.warn(`yoji Agent step unreadable: ${text.length} chars, step keys ${STEP_HINT.test(text)}, retried ${retried}`);
+            const prose = !STEP_HINT.test(text) && text.trim();
+            return void (await end(prose || UNFINISHED.agent, prose ? 'done' : 'error'));
+          }
           retried = true;
           continue;
         }
@@ -797,7 +927,7 @@ export const run = internalAction({
             try {
               const skill = c.tool === READ_SKILL ? readSkill(skills, c) : null;
               if (skill) loaded.add(skill.name);
-              const res = skill ?? (await readOne(ctx, world, c, docs, read, t.tools, specs));
+              const res = skill ?? (await readOne(ctx, world, c, docs, read, t.tools, specs, files));
               out.push(`[${c.tool}] ${res.text}`);
               await ctx.runMutation(internal.agent.progress, { messageId, step: res.step });
             } catch (e) {
@@ -838,14 +968,18 @@ export const run = internalAction({
           }
           result = out.join('\n\n');
         }
+        else if (batch.some((c) => isDocWrite(c.tool))) {
+          result = batch.every((c) => isDocWrite(c.tool)) ? await docStep(ctx, batch, { messageId, cardId: () => `c${++cards}`, propose: !!step.propose || untrusted, files, me: callName(world.me) }) : 'Error: put changes to Documents in their own step, apart from task changes.';
+        }
         else {
           try {
             const plan = planCalls(world, batch);
             if (plan.deletes && batch.some((c) => c.tool !== 'deleteTasks')) result = 'Error: put deletes in their own step, apart from other changes.';
             else if (!plan.items.length) result = 'Nothing to change: those tasks already look like that.';
             else if (needsApproval(plan, !!step.propose || untrusted)) {
-              await ctx.runMutation(internal.agent.progress, { messageId, card: { id: `c${++cards}`, kind: plan.deletes ? 'delete' : 'edit', state: 'proposed', lines: plan.lines, calls: batch } });
-              result = `Shown to ${callName(world.me)} as a proposal of ${plan.lines.length} line(s), not applied. They tick what they want and press Apply themselves, so don't ask them to confirm in words.`;
+              const today = t.reply.today || world.today, lines = dateChecks(plan.lines, batch, today, ask.text);
+              await ctx.runMutation(internal.agent.progress, { messageId, card: { id: `c${++cards}`, kind: plan.deletes ? 'delete' : 'edit', state: 'proposed', lines, calls: batch } });
+              result = `Shown to ${callName(world.me)} as a proposal of ${plan.lines.length} line(s), not applied. They tick what they want and press Apply themselves, so don't ask them to confirm in words.${dateCheckNote(lines, today, ask.text)}`;
             } else {
               const done = await ctx.runMutation(internal.agent.commit, { messageId, calls: batch, cardId: `c${++cards}` });
               world = await ctx.runQuery(internal.agent.world, { today: world.today });

@@ -606,6 +606,9 @@ svg{display:block;flex:none}
 .fr-welcome .fr-lead span{display:block}
 .fr-welcome .fr-actions{margin-top:24px}
 .fr-welcome .fr-actions .btn{height:44px;padding:0 24px;font-size:16px}
+.fr-welcome .fr-actions.fr-two{margin-top:32px;justify-content:center;gap:12px}
+.fr-welcome .fr-two .btn{min-width:200px}
+.fr-welcome .fr-status{margin-top:20px;text-align:left;max-width:520px}
 .fr-blossom{position:relative;width:248px;height:218px;flex:none}
 .fr-blossom img,.fr-blossom canvas{position:absolute;left:-65px;top:-81px;width:378px;height:378px;pointer-events:none}
 .fr-blossom canvas,.fr-blossom.live img{visibility:hidden}
@@ -621,7 +624,13 @@ svg{display:block;flex:none}
 .fr-actions .btn:disabled{opacity:.45;cursor:default}
 .fr-bar{height:80px;flex:none;display:flex;align-items:center;padding:0 40px}
 .fr-back{width:160px;display:flex}
-.fr-backbtn{height:32px;padding:0 10px 0 6px;margin-left:-6px;font-size:14px;gap:6px}
+.fr-backbtn{height:34px;padding:0 14px 0 10px;font-size:14px;gap:6px}
+.fr-on{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:14px;line-height:21px;color:var(--text-3)}
+.fr-elsewhere{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:var(--section);border:1px solid var(--b1);font-size:14px;line-height:20px;color:var(--text-2)}
+.fr-elsewhere span{flex:1}
+.fr-owner-run{display:flex;flex-direction:column;gap:14px}
+.fr-proof{align-self:flex-start;margin-bottom:-4px}
+.fr-proof button{height:28px;padding:0 12px;font-size:13px}
 .fr-steps{flex:1;display:flex;justify-content:center;align-items:center;gap:8px}
 .fr-steps i{width:6px;height:6px;border-radius:3px;background:var(--b3);transition:background var(--dur-base) var(--ease-standard)}
 .fr-steps i.on{background:var(--text)}
@@ -660,6 +669,10 @@ svg{display:block;flex:none}
 .fr-ok .fr-spin{margin-top:0}
 .fr-ib{padding:0 16px 16px 70px;font-size:13px;line-height:1.45}
 .fr-ib.err{color:var(--orange)}
+.fr-ways .st-rt span{white-space:normal}
+.fr-note{font-size:14px;line-height:21px;color:var(--text-2);text-wrap:pretty}
+.fr-inline{padding:0;font:inherit;color:var(--text);text-decoration:underline;text-underline-offset:3px}
+.fr-inline:hover{color:var(--text-2)}
 .fr-ib.note{color:var(--text-3)}
 .fr-code{display:flex;align-items:center;gap:18px;padding:22px;border:1px solid var(--b1);border-radius:12px;background:var(--section)}
 .fr-code>div{flex:1;display:flex;flex-direction:column;gap:6px}

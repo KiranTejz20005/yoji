@@ -75,7 +75,7 @@ export default defineSchema({
   resourceMeta: defineTable(resourceMetaFields).index('by_item', ['kind', 'itemId']),
   linkFolders: defineTable(linkFolderFields).index('by_key', ['key']),
   projectFiles: defineTable(libraryFileFields).index('by_folder', ['folderId']).index('by_project', ['projectId']),
-  tasks: defineTable(taskFields).index('by_num', ['num']).index('by_session', ['sessionId']),
+  tasks: defineTable(taskFields).index('by_num', ['num']).index('by_session', ['sessionId']).index('by_status', ['status']),
   sessions: defineTable(sessionFields).index('by_day', ['day']),
   projects: defineTable(projectFields),
   tags: defineTable(tagFields).index('by_name', ['name']),

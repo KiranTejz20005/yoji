@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { showAcknowledgements } from './acknowledgements';
 import { fileOpener, isMarkdownFile, OpenedFiles, readMarkdown, saveMarkdown, watchMarkdown } from './markdownFiles';
 import type { ConfigState, ConnectAnswer, FlightRoom, NavEvent, SignInResult, YojiConfig } from '../shared/bridge';
-import { trayState, type TrayIcon } from '../shared/menubar';
+import { tasksScopeFrom, trayState, type TrayIcon } from '../shared/menubar';
+import type { TasksScope } from '../shared/tasksModel';
 import { chatKey } from '../shared/agents';
 import { canvasChatRef } from '../shared/canvasLink';
 import type { Model } from '../shared/model';
@@ -26,7 +27,7 @@ import { setContent, startContentNotify } from './contentNotify';
 import { validDigestTime } from '../shared/digest';
 import { account, authToken, cancelSignIn, checkServer, finishSignIn, forgetSession, loadSession, onSessionChange, sessionUnreadable, signIn, signOut } from './session';
 import { answerConnect, cancelConnect, connectConvex } from './convexConnect';
-import { deploymentForKey, setUpDeployment } from './deploySetup';
+import { deploymentForKey, setUpDeployment, signInAsOwner } from './deploySetup';
 import { pairDevice } from './pairing';
 import { detectLocalAgents, runLocalAgent, type LocalAgentId } from './localAgents';
 import { handledSet } from '../shared/attention';
@@ -130,9 +131,12 @@ function refreshTrayPc(title: string, icon: TrayIcon): void {
   if (linux) tray.setContextMenu(trayMenu);
 }
 
+/** What the main window's Tasks list shows, so the menu bar's "N overdue" counts the same tasks as its sidebar. */
+let tasksScope: TasksScope = { hidden: [] };
+
 function refreshTray(): void {
   if (!tray) return;
-  const { title, icon } = trayState(currentModel());
+  const { title, icon } = trayState(currentModel(), tasksScope);
   if (!mac) return refreshTrayPc(title, icon);
   if (title === t('shell.tray.nothing')) {
     if (lastIcon === 'quiet' || (!quiet && !trayWarm && !currentModel())) return;
@@ -415,6 +419,11 @@ ipcHandle('setup:deploy', (e, input: { url: string; key: string }) =>
     if (!e.sender.isDestroyed()) e.sender.send('setup:step', step);
   }),
 );
+ipcHandle('setup:owner', (e, input: { url: string; key: string }) =>
+  signInAsOwner({ url: String(input?.url ?? ''), key: String(input?.key ?? '') }, (step) => {
+    if (!e.sender.isDestroyed()) e.sender.send('setup:step', step);
+  }),
+);
 ipcHandle('auth:signOut', () => signOut());
 // Pairing starts here, never in a window: the person says yes first, and the code comes back without the refresh token.
 ipcHandle('pairing:start', (e) => (e.sender.session === storageOf(activePartition()) ? pairDevice(BrowserWindow.fromWebContents(e.sender)) : Promise.resolve(null)));
@@ -506,6 +515,10 @@ ipcOn('win:hide', (e) => {
 });
 ipcOn('undo:share', (_e, entries: unknown[]) => {
   if (Array.isArray(entries) && entries.length) showMain({ type: 'pushUndo', entries }, { show: false });
+});
+ipcOn('tray:scope', (_e, scope: unknown) => {
+  tasksScope = tasksScopeFrom(scope);
+  refreshTray();
 });
 ipcOn('win:resize', (e, h: number) => {
   const w = BrowserWindow.fromWebContents(e.sender);

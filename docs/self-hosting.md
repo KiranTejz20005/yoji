@@ -18,7 +18,7 @@ Both run the same code. Start with Convex Cloud unless you have a reason to host
 
 ### Convex Cloud
 
-**From a downloaded yoji.** Click **Connect with Convex** in yoji's first run: it signs in to Convex in your browser and makes a project called yoji with a deploy key that expires in an hour (`src/main/convexConnect.ts`). Or, under **Use a deployment you already have**, paste a deploy key from a deployment's Settings page (yoji finds its URL from the key), or paste the Cloud URL and then a deploy key when yoji offers to set it up. yoji then does what `pnpm run setup` does below, with the backend that ships inside the app: it pushes the functions (`npx convex deploy`), sets the secrets that are missing and the signing keys for yoji accounts, and makes this computer the owner (a claim code it mints and spends itself, so only the code's hash reaches the deployment). The key stays in memory for that setup and is never saved. The code is `src/main/deploySetup.ts`.
+**From a downloaded yoji.** Click **Connect with Convex** in yoji's first run: it signs in to Convex in your browser and makes a project called yoji with a deploy key that expires in an hour (`src/main/convexConnect.ts`). If that project already has yoji and its owner, yoji signs this computer in as the owner instead, pushing nothing. Or, under **Use a server you already have**, paste a deploy key from a deployment's Settings page (yoji finds its URL from the key), or paste the Cloud URL and then a deploy key when yoji offers to set it up. yoji then does what `pnpm run setup` does below, with the backend that ships inside the app: it pushes the functions (`npx convex deploy`), sets the secrets that are missing and the signing keys for yoji accounts, and makes this computer the owner (a claim code it mints and spends itself, so only the code's hash reaches the deployment). The key stays in memory for that setup and is never saved. The code is `src/main/deploySetup.ts`.
 
 This works with a development or a production deployment: use that deployment's own deploy key.
 
@@ -101,9 +101,9 @@ yoji reads these from the Convex deployment's environment (`npx convex env set`,
 | --- | --- |
 | `YOJI_DEV_OPEN` | See the warning below. |
 
-**Private integration**
+**Model provider**
 
-The custom MCP agent described in [agents.md](agents.md), with its house model and built-in docs tools, comes from a private config this repository doesn't include, so an open-source deployment has none of them. Without it, yoji Agent (⌘J) and AI task drafts run on a model provider you add in Settings → Chats ([agents.md](agents.md#model-providers)).
+yoji Agent (⌘J) and AI task drafts run on a model provider you add in Settings → Chats ([agents.md](agents.md#model-providers)).
 
 ### YOJI_DEV_OPEN
 

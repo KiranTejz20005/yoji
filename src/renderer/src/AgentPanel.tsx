@@ -12,7 +12,7 @@ import { queueAgentSend, queueAgentStop, removeAgentSend, retryAgentSend, sendsI
 import { choiceOf } from '../../shared/agentModels';
 import { defaultPick } from './AgentsBeta';
 import { useAgentModels } from './AgentModelPicker';
-import { agentApply, agentDeleteChat, agentDiscard, agentHandoffSend, agentSlackDelete, agentSlackSend, agentToolRun, groupChats, handoffChip, type AgentChat, agentUndo, answering, cardBrief, cardTitle, FOLD_LINES, groupLines, offerDraft, setAgentChat, toggleSkip, useAgentChat, useAgentChats, useAgentMessages, useAgentModel, useModelStatus, type AgentCard, type AgentConn, type AgentContext, type AgentMessage } from '../../shared/agentClient';
+import { agentApply, agentDeleteChat, agentDiscard, agentHandoffSend, agentSlackDelete, agentSlackSend, agentToolRun, groupChats, handoffChip, type AgentChat, agentUndo, answering, cardBrief, cardTitle, checkText, FOLD_LINES, groupLines, offerDraft, setAgentChat, toggleSkip, useAgentChat, useAgentChats, useAgentMessages, useAgentModel, useModelStatus, type AgentCard, type AgentConn, type AgentContext, type AgentMessage } from '../../shared/agentClient';
 import { choiceButtons, footerSources, replyLeaked, replyRuns, replyTasks, tidyReply, type TaskMention } from '../../shared/agentReply';
 import { appliedSummary } from '../../shared/agentGuidance';
 import { answerKey, askKey, followKeys, messageKeys, pendingReply, retryOf, suggestions, ticking, workView, type StepIcon, type StepRow, type Suggestion, type SuggestionIcon } from '../../shared/agentView';
@@ -37,6 +37,7 @@ import { TryAgain, useOffline } from './Connection';
 import { errorText, getModel, pushUndoStep, useAgentConn, useModel } from './data';
 import { I } from './icons';
 import { openExternal } from './integrationsData';
+import { openTab } from './Tabs';
 import { Folded } from './Folded';
 import { ChannelPicker, ChipField, useChannelTags, withChannelChips } from './ChannelTags';
 import { Markdown } from './Markdown';
@@ -48,6 +49,7 @@ import { SendLine } from './SendLine';
 import { sendIcon } from './Captains';
 import './Inbox.css';
 import './Agents.css';
+import './cards/cards.css';
 import './AgentsBeta.css';
 import './AgentPanel.css';
 import { keyText, primaryDown } from './platform';
@@ -128,8 +130,9 @@ export function contextOf(ui: UI, m: Model): AgentContext | null {
 /** Cards applied from this window go on its ⌘Z stack once, like your own edits. */
 const stacked = new Set<string>();
 
-function openLine(kind: 'task' | 'project' | 'item' | 'url', id: string): void {
+function openLine(kind: 'task' | 'project' | 'item' | 'url' | 'doc', id: string): void {
   if (kind === 'url') return openExternal(id);
+  if (kind === 'doc') return openTab({ kind: 'document', id });
   if (kind === 'item') return openInboxItem(id);
   if (kind === 'project') return openProject(id);
   const t = getModel().task(id);
@@ -269,9 +272,10 @@ function Changes({ card, skip, onSkip }: { card: AgentCard; skip: string[] | nul
           <div key={g.id} className={`ya-g ${gone ? 'off' : ''}`}>
             <label className="ya-gh">
               {skip ? <input type="checkbox" checked={!gone} onChange={() => onSkip(g.keys.reduce((s, k) => (gone ? s.filter((x) => x !== k) : [...s, k]), skip))} /> : null}
-              {g.label ? <button type="button" className="id" disabled={!g.task} onClick={(e) => (e.preventDefault(), g.task && openLine('task', g.task))}>{g.label}</button> : g.plus ? <span className="new">{t('agents.change.new')}</span> : null}
-              <span className="t">{groupHead(g.label, g.task, g.title)}</span>
-              {g.when ? <span className="when">{g.when}</span> : null}
+              {g.label ? <button type="button" className={`id${g.doc ? ' doc' : ''}`} disabled={!g.task && !g.doc} onClick={(e) => (e.preventDefault(), g.task ? openLine('task', g.task) : g.doc && openLine('doc', g.doc))}>{g.label}</button> : g.plus ? <span className="new">{t('agents.change.new')}</span> : null}
+              {g.doc && !g.label ? <button type="button" className="t doc" onClick={(e) => (e.preventDefault(), openLine('doc', g.doc!))}>{g.title}</button> : <span className="t">{g.doc && g.label && !g.title ? '' : groupHead(g.label, g.task, g.title)}</span>}
+              {g.when ? <span className={`when ${g.check ? 'flag' : ''}`}>{g.when}</span> : null}
+              {g.check ? <span className="check">{checkText(g.check)}</span> : null}
             </label>
             {g.rows.map((l) => (
               <label key={l.key + l.text} className={`ya-row ${off(l.key) ? 'off' : ''}`}>
@@ -279,7 +283,8 @@ function Changes({ card, skip, onSkip }: { card: AgentCard; skip: string[] | nul
                 <span className="t">
                   {l.from !== undefined ? <>{l.text} <span className="from">{l.from}</span> <span className="arrow">→</span> <span className="to">{l.to}</span></> : l.text}
                 </span>
-                {l.when ? <span className="when">{l.when}</span> : null}
+                {l.when ? <span className={`when ${l.check ? 'flag' : ''}`}>{l.when}</span> : null}
+                {l.check ? <span className="check">{checkText(l.check)}</span> : null}
               </label>
             ))}
           </div>
