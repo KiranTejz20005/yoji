@@ -1,0 +1,40 @@
+/* Sticky notes keep their paper colours and dark ink in both themes. They sit above the page and below menus and dialogs. */
+.st-yellow{--st-paper:#FDE68A}
+.st-orange{--st-paper:#FDC68A}
+.st-pink{--st-paper:#FBC4DD}
+.st-purple{--st-paper:#D9CCFB}
+.st-blue{--st-paper:#BBDCFB}
+.st-green{--st-paper:#C3EBC0}
+
+.st-note,.st-item{background:var(--st-paper);color:#1d1d1b;border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
+.st-note{position:fixed;z-index:40;box-shadow:var(--sh-pop);-webkit-app-region:no-drag;animation:st-in var(--dur-base) var(--ease-enter)}
+.st-note.front{z-index:41}
+@keyframes st-in{from{opacity:0;transform:scale(.96)}}
+
+.st-bar{display:flex;align-items:center;gap:2px;padding:5px 6px}
+.st-note>.st-bar{cursor:grab;touch-action:none;user-select:none}
+.st-note>.st-bar:active{cursor:grabbing}
+.st-colors{display:flex;gap:5px;flex:1;min-width:0}
+.st-dot{width:13px;height:13px;flex:none;border-radius:50%;border:1px solid rgba(0,0,0,.28);background:var(--st-paper);cursor:pointer}
+.st-dot.on{box-shadow:0 0 0 1.5px #1d1d1b}
+:where(:root:not(.pointer)) .st-dot:focus-visible{outline:2px solid #1d1d1b;outline-offset:2px}
+.st-btn{display:grid;place-items:center;width:22px;height:22px;flex:none;border:0;border-radius:6px;background:none;color:inherit;cursor:pointer;opacity:.65}
+.st-btn:hover,.st-btn:focus-visible{opacity:1;background:rgba(0,0,0,.09)}
+
+.st-text{width:100%;border:0;outline:0;resize:none;background:none;color:inherit;font:13px/1.45 var(--sans);padding:4px 10px 8px}
+.st-note>.st-text{flex:1;min-height:0}
+.st-text::placeholder{color:rgba(0,0,0,.42)}
+.st-grip{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,rgba(0,0,0,.18) 50%)}
+
+.st-list{position:fixed;top:48px;right:12px;bottom:12px;z-index:45;width:290px;display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--popover);color:var(--text);border:1px solid var(--b1);border-radius:12px;box-shadow:var(--sh-pop);-webkit-app-region:no-drag;animation:st-in var(--dur-base) var(--ease-enter)}
+.st-list-head{display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.st-new{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-2)}
+.st-new .st-dot{width:18px;height:18px}
+.st-empty{font-size:12px;line-height:1.5;color:var(--text-2)}
+.st-list ul{list-style:none;display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0}
+.st-item{flex:none}
+.st-preview{font:13px/1.45 var(--sans);padding:8px 10px 4px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+
+@media (prefers-reduced-motion:reduce){
+  .st-note,.st-list{animation:none}
+}

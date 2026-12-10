@@ -12,8 +12,9 @@ import channels from './channels';
 import pairing from './pairing';
 import content from './content';
 import roadmap from './roadmap';
+import sticky from './sticky';
 import jobs from './jobs';
 import type { SharedCatalog } from '..';
 
 /** 日本語: a first pass to review (../../REVIEW.md). */
-export default { ...time, ...notices, ...settings, ...chats, ...tasks, ...shell, ...inbox, ...calendar, ...docs, ...agents, ...channels, ...pairing, ...content, ...roadmap, ...jobs } satisfies SharedCatalog;
+export default { ...time, ...notices, ...settings, ...chats, ...tasks, ...shell, ...inbox, ...calendar, ...docs, ...agents, ...channels, ...pairing, ...content, ...roadmap, ...sticky, ...jobs } satisfies SharedCatalog;

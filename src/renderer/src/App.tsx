@@ -12,6 +12,7 @@ import { useDocuments } from './documentsData';
 import { LinksView } from './LinksView';
 import { RoadmapView } from './RoadmapView';
 import { JobsView } from './JobsView';
+import { StickyNotes } from './StickyNotes';
 import { ContentView } from './ContentView';
 import { documentsModule, taskNotesModule } from './editorModules';
 import { Tabs, getTabsState, goBack, openTab, openTask, setTabView, type TabRoute } from './Tabs';
@@ -144,6 +145,7 @@ export function App(): ReactElement {
           {flight ? <InFlight /> : null}
         </div>
       </div>
+      <StickyNotes />
       <Layers />
       <AccountLayer />
       {ui.sideHidden ? <ConnectionLine floating /> : null}
